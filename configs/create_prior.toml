@@ -1,0 +1,22 @@
+# Create an empty REINVENT prior from your dataset.
+# This learns the vocabulary/tokens from your SMILES file.
+# It does NOT train the model yet.
+
+[io]
+smiles_file = "lignin_training.smi"
+model_file = "lignin_empty.prior"
+
+[network]
+num_layers = 3
+layer_size = 512
+dropout = 0.0
+layer_normalization = false
+standardize = true
+
+max_sequence_length = 5000
+cell_type = "lstm"
+embedding_layer_size = 256
+
+[metadata]
+data_source = "lignin_training.smi"
+comment = "Custom Reinvent prior trained from synthetic lignin dataset (vocabulary learning)"

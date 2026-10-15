@@ -1,0 +1,13 @@
+# Sample lignin SMILES from the standard prior or a lignin-fine-tuned model.
+
+run_type = "sampling"
+device = "cpu"
+json_out_config = "_sampling.json"
+
+[parameters]
+model_file = "lignin_generator.model"
+max_sequence_length = 5000
+output_file = "sampling.csv"
+num_smiles = 100
+
+unique_molecules = true # false = allow duplicates, true = only unique molecules
