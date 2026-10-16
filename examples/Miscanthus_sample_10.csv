@@ -1,0 +1,10 @@
+SMILES,SMILES_state,NLL
+COc1cc(C=CCO)ccc1OC(CO)Cc1ccc(OC(CO)Cc2cc(OC)c(O)c(OC)c2)c(OC)c1,1,5.87
+COc1cc(C2Oc3ccc(CC(CO)Oc4ccc(C=CCO)cc4)cc3C2CO)ccc1O,1,8.04
+COc1cc(CC(CO)Oc2c(OC)cc(C3OCC4C(c5cc(OC)c(O)c(OC)c5)OCC34)cc2OC)ccc1O,1,5.42
+COc1cc(CC(CO)Oc2ccc(CC(CO)Oc3c(OC)cc(CC(CO)Oc4ccc(CC(CO)Oc5ccc(C6OCC7C(c8ccc(O)c(OC)c8)OCC67)cc5OC)cc4OC)cc3OC)cc2OC)ccc1O,1,10.33
+COc1cc(C2OCC3C(c4ccc(O)cc4)OCC23)ccc1OC(CO)Cc1ccc(O)cc1,1,7.43
+COc1cc(C2OCC3C(c4ccc(O)cc4)OCC23)cc(OC)c1O,1,4.63
+COc1cc(C2OCC3C(c4cc(OC)c(OC(CO)Cc5cc(OC)c(OC(CO)Cc6cc(OC)c(O)c(OC)c6)c(OC)c5)c(OC)c4)OCC23)ccc1O,1,6.4
+COc1cc(CC(CO)Oc2ccc(CC(CO)Oc3ccc(C4OCC5C(c6cc(OC)c(OC(CO)Cc7cc(OC)c(OC(CO)Cc8cc(OC)c(O)c(OC)c8)c(OC)c7)c(OC)c6)OCC45)cc3OC)cc2OC)ccc1O,1,7.91
+COc1cc(C2OCC3C(c4cc(OC)c(OC(CO)Cc5cc(OC)c(OC(CO)Cc6cc(OC)c(O)c(OC)c6)c(OC)c5)c(OC)c4)OCC23)ccc1O,2,6.4
