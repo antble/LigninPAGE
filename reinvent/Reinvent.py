@@ -134,7 +134,7 @@ def main(args: Any):
     else:
         logger.info(f"Using CPU {platform.processor()}")
 
-    seed = args.seed or getattr(val_config, "seed", None)
+    seed = args.seed if args.seed is not None else getattr(val_config, "seed", None)
 
     if seed is not None:
         set_seed(seed)
@@ -142,7 +142,15 @@ def main(args: Any):
 
     tb_logdir = getattr(val_config, "tb_logdir", None)
     if tb_logdir:
-        tb_logdir = os.path.abspath(tb_logdir)
+        # Give every run its own subdirectory so repeated runs of a config show
+        # up as separate runs in TensorBoard. Name it from REINVENT_RUN_ID if
+        # set (e.g. to a Slurm job ID), otherwise from the start time.
+        run_id = os.environ.get("REINVENT_RUN_ID") or datetime.datetime.now().strftime(
+            "%Y%m%d-%H%M%S"
+        )
+        if seed is not None:
+            run_id += f"_seed{seed}"
+        tb_logdir = os.path.abspath(os.path.join(tb_logdir, run_id))
         logger.info(f"Writing TensorBoard summary to {tb_logdir}")
 
     write_config = None
