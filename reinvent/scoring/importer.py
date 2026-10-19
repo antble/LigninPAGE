@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 # prevents another installed REINVENT package from contributing unrelated
 # namespace plugins at runtime.
 ALLOWED_COMPONENT_MODULES = {
+    "comp_ban_lignin_features",
     "comp_custom_alerts",
     "comp_lignin_population",
 }
