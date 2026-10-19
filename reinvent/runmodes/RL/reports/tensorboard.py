@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 ROWS = 5
 COLUMNS = 6
+# Drawing the structure grid takes ~90s for lignin-sized molecules, far longer
+# than an RL step on GPU, so only draw it on the first step and periodically.
+IMAGE_EVERY_N_STEPS = 100
 
 
 class RLTBReporter:
@@ -86,15 +89,16 @@ class RLTBReporter:
             )
             self.reporter.add_scalar("Number of unique scaffolds", data.num_total_buckets, step)
 
-        labels = [f"score={score:.2f}" for score in results.total_scores]
-        sample_size = ROWS * COLUMNS
+        if step == 1 or step % IMAGE_EVERY_N_STEPS == 0:
+            labels = [f"score={score:.2f}" for score in results.total_scores]
+            sample_size = ROWS * COLUMNS
 
-        image_tensor = make_grid_image(results.smilies, labels, sample_size, ROWS)
+            image_tensor = make_grid_image(results.smilies, labels, sample_size, ROWS)
 
-        if image_tensor is not None:
-            self.reporter.add_image(
-                f"First {sample_size} Structures", image_tensor, step, dataformats="CHW"
-            )  # channel, height, width
+            if image_tensor is not None:
+                self.reporter.add_image(
+                    f"First {sample_size} Structures", image_tensor, step, dataformats="CHW"
+                )  # channel, height, width
 
         if data.isim:
             self.reporter.add_scalar(f"iSIM: Average similarity", data.isim, step)
