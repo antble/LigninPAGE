@@ -17,7 +17,7 @@ from .comp_lignin_population import (
     LINKAGES,
     LigninPopulationTarget,
 )
-from reinvent_plugins.mol_cache import molcache
+from reinvent_plugins.parallel import parallel_map
 
 
 StringLists = Optional[List[List[str]]]
@@ -98,40 +98,20 @@ class BanLigninFeatures:
 
         return mol.HasSubstructMatch(LINKAGES[name])
 
-    @molcache
-    def __call__(self, mols: List[Chem.Mol]) -> ComponentResults:
+    def __call__(self, smilies: List[str]) -> ComponentResults:
+        # Each molecule is checked independently, so the checks run in worker
+        # processes (see reinvent_plugins.parallel).
+        settings = (
+            tuple(sorted(self.ban_linkages)), frozenset(self.ban_monomers), self.ban_branching
+        )
+        results = parallel_map(ban_matches, [(smiles, *settings) for smiles in smilies])
+
         scores = []
         matched_monomers = []
         matched_linkages = []
         branching_monomer_rings = []
 
-        for mol in mols:
-            monomer_matches = []
-            linkage_matches = []
-            branching_count = 0
-
-            if mol is not None:
-                # Linkage queries are cheap and can reject a molecule before
-                # any ring classification is necessary.
-                for name in sorted(self.ban_linkages):
-                    if self._has_linkage(mol, name):
-                        linkage_matches = [name]
-                        break
-
-                if not linkage_matches and self.ban_branching:
-                    monomer_counts, branching_count, _ = (
-                        LigninPopulationTarget._count_monomer_rings(mol)
-                    )
-                    monomer_matches = sorted(
-                        name
-                        for name in self.ban_monomers
-                        if monomer_counts.get(name, 0) > 0
-                    )
-                elif not linkage_matches and self.ban_monomers:
-                    monomer_matches = sorted(
-                        find_monomer_types(mol, self.ban_monomers)
-                    )
-
+        for monomer_matches, linkage_matches, branching_count in results:
             matched_monomers.append(monomer_matches)
             matched_linkages.append(linkage_matches)
             branching_monomer_rings.append(branching_count)
@@ -150,3 +130,35 @@ class BanLigninFeatures:
                 "branching_monomer_rings": branching_monomer_rings,
             },
         )
+
+
+def ban_matches(args: tuple) -> tuple[list[str], list[str], int]:
+    """Banned monomers, banned linkages and branching count for one SMILES.
+
+    Module level so worker processes can run it.
+    """
+    smiles, ban_linkages, ban_monomers, ban_branching = args
+    mol = Chem.MolFromSmiles(smiles)
+    monomer_matches = []
+    linkage_matches = []
+    branching_count = 0
+
+    if mol is None:
+        return monomer_matches, linkage_matches, branching_count
+
+    # Linkage queries are cheap and can reject a molecule before any ring
+    # classification is necessary.
+    for name in ban_linkages:
+        if BanLigninFeatures._has_linkage(mol, name):
+            linkage_matches = [name]
+            break
+
+    if not linkage_matches and ban_branching:
+        monomer_counts, branching_count, _ = LigninPopulationTarget._count_monomer_rings(mol)
+        monomer_matches = sorted(
+            name for name in ban_monomers if monomer_counts.get(name, 0) > 0
+        )
+    elif not linkage_matches and ban_monomers:
+        monomer_matches = sorted(find_monomer_types(mol, set(ban_monomers)))
+
+    return monomer_matches, linkage_matches, branching_count

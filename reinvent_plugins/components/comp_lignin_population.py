@@ -19,6 +19,7 @@ import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Descriptors
 from reinvent_ligningen.monomers import classified_rings
+from reinvent_plugins.parallel import parallel_map
 
 from .component_results import ComponentResults
 from .add_tag import add_tag
@@ -324,7 +325,9 @@ class LigninPopulationTarget:
         return scores, metadata
 
     def __call__(self, smilies: List[str]) -> ComponentResults:
-        parsed_features = [self._count_features(smiles) for smiles in smilies]
+        # Per-molecule counting is independent and dominates scoring time, so
+        # it runs in worker processes; the batch-level scoring below does not.
+        parsed_features = parallel_map(count_features, smilies)
         # MONOMER COUNTS COMPUTATION
         # Monomer counts are not guaranteed to be present in every molecule, so the
         # batch fraction is computed only from molecules with at least one known monomer.
@@ -695,6 +698,10 @@ class LigninPopulationTarget:
         return self._clip01(0.5 + contribution / (2.0 * self.branching_tolerance))
 
     def _count_features(self, smiles: str) -> dict | None:
+        return count_features(smiles)
+
+    @staticmethod
+    def _count_features_impl(smiles: str) -> dict | None:
         mol = Chem.MolFromSmiles(smiles)
         if mol is None:
             return None
@@ -702,7 +709,9 @@ class LigninPopulationTarget:
         if not Chem.MolToSmiles(mol):
             return None
 
-        monomers, branching_monomer_rings, branching_index = self._count_monomer_rings(mol)
+        monomers, branching_monomer_rings, branching_index = (
+            LigninPopulationTarget._count_monomer_rings(mol)
+        )
 
         linkage_counts = {
             name: len(mol.GetSubstructMatches(pattern, maxMatches=1000000))
@@ -788,3 +797,8 @@ class LigninPopulationTarget:
                     queue.append((neighbor_idx, depth + 1))
 
         return sum(1 for connections in ring_connections if len(connections) > 2)
+
+
+def count_features(smiles: str) -> dict | None:
+    """Per-molecule feature counts; module level so worker processes can run it."""
+    return LigninPopulationTarget._count_features_impl(smiles)
