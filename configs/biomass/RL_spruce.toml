@@ -7,8 +7,8 @@ tb_logdir = "tb_RL_spruce"
 json_out_config = "json_RL_spruce.json"
 
 [parameters]
-prior_file = "configs/prior/TL_lignin_generator.model.90.chkpt"
-agent_file = "configs/prior/TL_lignin_generator.model.90.chkpt"
+prior_file = "configs/prior/lignin_generator.model"
+agent_file = "configs/prior/lignin_generator.model"
 summary_csv_prefix = "RL_spruce"
 batch_size = 128
 max_sequence_length = 512
