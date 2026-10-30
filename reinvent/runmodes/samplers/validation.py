@@ -8,9 +8,10 @@ from reinvent.validation import GlobalConfig, Field
 class SectionParameters(GlobalConfig):
     model_file: str
     num_smiles: int
-    # Lignin oligomers often require substantially more SMILES tokens than
-    # drug-like molecules. This value controls the sampling loop directly.
-    max_sequence_length: int = Field(512, ge=64)
+    # Preserve the limit stored in the model checkpoint unless sampling
+    # explicitly requests an override.  Silently forcing a shorter default
+    # truncates long lignin SMILES before an EOS token is generated.
+    max_sequence_length: Optional[int] = Field(None, ge=64)
     smiles_file: Optional[str] = None
     target_smiles_path: str = ""
     sample_strategy: Optional[str] = "multinomial"  # Mol2Nol
