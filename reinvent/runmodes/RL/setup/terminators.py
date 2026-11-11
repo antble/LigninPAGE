@@ -101,14 +101,20 @@ class PlateauTerminator:
 
 
 class ToleranceTerminator:
-    """Stop when every enabled LigninPopulationTarget tolerance is attained."""
+    """Stop when every enabled LigninPopulationTarget tolerance is attained.
+
+    LigninMoleculeTarget (the molecule-centred baseline) computes the same batch
+    tolerance status, so both stop under an identical rule.
+    """
+
+    TARGET_TYPES = {"ligninpopulationtarget", "ligninmoleculetarget"}
 
     def __init__(self, max_score: float, min_steps: float, scoring_function):
         self.min_steps = min_steps
         self.target_components = [
             component.params[1]
             for component in scoring_function.components.scorers
-            if component.component_type == "ligninpopulationtarget"
+            if component.component_type in self.TARGET_TYPES
         ]
         if not self.target_components:
             raise ValueError(

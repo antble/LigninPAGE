@@ -22,6 +22,7 @@ ALLOWED_COMPONENT_MODULES = {
     "comp_ban_lignin_features",
     "comp_custom_alerts",
     "comp_lignin_population",
+    "comp_lignin_molecule",  # molecule-centred ablation baseline
 }
 
 
