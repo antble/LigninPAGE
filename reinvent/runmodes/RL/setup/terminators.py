@@ -103,11 +103,12 @@ class PlateauTerminator:
 class ToleranceTerminator:
     """Stop when every enabled LigninPopulationTarget tolerance is attained.
 
-    LigninMoleculeTarget (the molecule-centred baseline) computes the same batch
-    tolerance status, so both stop under an identical rule.
+    LigninMoleculeTarget (the molecule-centred baseline) and LigninMixedTarget
+    (a mix of the two rewards) compute the same batch tolerance status, so all
+    three stop under an identical rule.
     """
 
-    TARGET_TYPES = {"ligninpopulationtarget", "ligninmoleculetarget"}
+    TARGET_TYPES = {"ligninpopulationtarget", "ligninmoleculetarget", "ligninmixedtarget"}
 
     def __init__(self, max_score: float, min_steps: float, scoring_function):
         self.min_steps = min_steps
