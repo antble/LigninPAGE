@@ -6,8 +6,8 @@ json_out_config = "json_RL_Miscanthus.json"
 seed = 42
 [parameters]
 
-prior_file = "/cfs/klemming/projects/snic/polymer/antca48/research_2026/prior/TL_lignin_generator.model.90.chkpt"
-agent_file = "/cfs/klemming/projects/snic/polymer/antca48/research_2026/prior/TL_lignin_generator.model.90.chkpt"
+prior_file = "lignin_generator.model"
+agent_file = "lignin_generator.model"
 
 summary_csv_prefix = "RL_Miscanthus"
 batch_size = 100
