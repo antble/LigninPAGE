@@ -18,6 +18,7 @@ import logging
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Descriptors
+from reinvent_ligningen.branching import count_branching_monomers
 from reinvent_ligningen.monomers import classified_rings
 
 from .component_results import ComponentResults
@@ -747,44 +748,11 @@ class LigninPopulationTarget:
 
     @staticmethod
     def _count_branching_monomer_rings(mol: Chem.Mol, monomer_rings: list[set[int]]) -> int:
-        atom_to_ring_idx = {}
+        """Monomers bonded to more than two other monomers.
 
-        for ring_idx, ring_atoms in enumerate(monomer_rings):
-            for atom_idx in ring_atoms:
-                atom_to_ring_idx[atom_idx] = ring_idx
-
-        ring_connections = [set() for _ in monomer_rings]
-
-        for ring_idx, ring_atoms in enumerate(monomer_rings):
-            visited = set(ring_atoms)
-            queue = [(atom_idx, 0) for atom_idx in ring_atoms]
-
-            while queue:
-                atom_idx, depth = queue.pop(0)
-                atom = mol.GetAtomWithIdx(atom_idx)
-
-                for neighbor in atom.GetNeighbors():
-                    neighbor_idx = neighbor.GetIdx()
-
-                    if neighbor_idx in ring_atoms:
-                        continue
-
-                    other_ring_idx = atom_to_ring_idx.get(neighbor_idx)
-                    if other_ring_idx is not None and other_ring_idx != ring_idx:
-                        ring_connections[ring_idx].add(other_ring_idx)
-                        continue
-
-                    if neighbor_idx in visited:
-                        continue
-
-                    # Inter-unit connections can contain several atoms between
-                    # aromatic rings. Follow at most eight bonds so distant,
-                    # unrelated parts of a large graph are not counted as
-                    # local ring connections.
-                    if depth >= 8:
-                        continue
-
-                    visited.add(neighbor_idx)
-                    queue.append((neighbor_idx, depth + 1))
-
-        return sum(1 for connections in ring_connections if len(connections) > 2)
+        Counted on the monomer graph (reinvent_ligningen.branching). The
+        earlier count asked which rings lie within eight bonds of each other
+        and so reported linear chains as branched whenever one side chain
+        carried two ether links.
+        """
+        return count_branching_monomers(mol, monomer_rings)
