@@ -24,6 +24,7 @@ ALLOWED_COMPONENT_MODULES = {
     "comp_lignin_population",
     "comp_lignin_molecule",  # molecule-centred ablation baseline
     "comp_lignin_mixed",  # molecule/population mix (population_fraction)
+    "comp_lignin_curve",  # size-curve target with accumulated weights
 }
 
 
