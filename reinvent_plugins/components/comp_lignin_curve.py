@@ -1,0 +1,202 @@
+"""Lignin population score with a size-curve target and accumulated weights.
+
+``LigninCurveTarget`` takes the TOML parameters of ``LigninPopulationTarget`` and counts
+features with the same code. It differs from the population score in three ways.
+
+1. Size is steered towards a whole distribution, not towards three masses. The target is a
+   Schulz-Zimm (gamma) distribution of chain length, on whole units from two upwards, whose
+   parameters are solved so that the discretised distribution has exactly the target Mn and Mw. Masses are binned by the number of
+   units (mass / ``unit_mass``); a molecule is rewarded when its bin is under-filled in the
+   recent batches and penalised when it is over-filled.
+
+2. Credit is linear in a molecule's counts. For composition a molecule gets
+   ``sum_k w_k * (count_k - target_k * units) / mean units``, and likewise for linkages. This is
+   the exact effect of the molecule on the pooled fractions, so a long chain counts for more
+   than a short one. (The population score uses the molecule's own fractions.)
+
+3. The weights ``w`` remember. For every target, ``w = gain * (error + accumulated error)``,
+   where ``error`` is target minus the batch value, averaged over the last ``batch_memory``
+   batches, and the accumulated part grows by ``error / integral_steps`` per step (bounded by
+   ``integral_limit``). The population score uses the error of the current batch only, so the
+   reward vanishes as the error does and the agent settles at an offset. Gains are
+   ``1 / (2 * tolerance)``, as in the population score.
+
+The four terms (composition, linkages, size, branching) are each bounded to [-0.5, 0.5],
+combined as a weighted mean with the weights of the configuration, and added to 0.5.
+
+Batch statistics, tolerance checks and metadata come from the population component unchanged.
+Extra metadata: ``curve_misfit`` (total-variation distance between the recent size
+distribution and the target curve), ``molecule_*_term`` for each term.
+"""
+
+from __future__ import annotations
+
+__all__ = ["LigninCurveTarget"]
+
+from dataclasses import dataclass
+from typing import List
+
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.stats import gamma
+
+# Import the module, not the class: the plugin importer registers every tagged class found in
+# this module's namespace.
+from . import comp_lignin_population as _population
+from .add_tag import add_tag
+from .component_results import ComponentResults
+
+UNIT_BINS = (2, 3, 4, 5, 6, 7, 8, 10, 13, 17, 24)  # upper unit count of each bin; a last bin is open
+
+
+def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, longest: int = 400) -> np.ndarray:
+    """Target share of chains per bin of UNIT_BINS (+ one open bin).
+
+    p(n) is proportional to a gamma density at n units, n = 2..longest (a chain has at least one
+    linkage); shape and scale are solved so that the discrete distribution has number-average
+    mn and weight-average mw.
+    """
+    n = np.arange(2, longest + 1, dtype=float)
+    mass = n * unit_mass
+
+    def probabilities(params):
+        k, scale = np.exp(params)
+        p = gamma.pdf(mass, a=k, scale=scale) + 1e-300
+        return p / p.sum()
+
+    def residual(params):
+        p = probabilities(params)
+        mean = (p * mass).sum()
+        return [mean / mn - 1.0, (p * mass ** 2).sum() / mean / mw - 1.0]
+
+    k0 = mn / max(mw - mn, 1e-9)
+    fit = least_squares(residual, np.log([k0, mn / k0]))
+    if np.abs(fit.fun).max() > 1e-4:
+        raise ValueError(f"no Schulz-Zimm curve with Mn={mn}, Mw={mw} on whole units of {unit_mass} Da")
+    p = probabilities(fit.x)
+    index = np.searchsorted(np.array(UNIT_BINS, dtype=float), n, side="left")
+    return np.bincount(index, weights=p, minlength=len(UNIT_BINS) + 1)
+
+
+@add_tag("__parameters")
+@dataclass
+class Parameters(_population.Parameters):
+    """LigninPopulationTarget parameters plus the settings of the curve score."""
+
+    unit_mass: _population.FloatList = None  # Da per monomer unit, default 196
+    size_bin_tolerance: _population.FloatList = None  # default 0.05 (share of chains in a bin)
+    batch_memory: _population.FloatList = None  # batches averaged for the error, default 10
+    integral_steps: _population.FloatList = None  # steps for the accumulated error to equal the error, default 300
+    integral_limit: _population.FloatList = None  # bound of the accumulated error, default 0.15
+
+
+@add_tag("__component")
+class LigninCurveTarget(_population.LigninPopulationTarget):
+    """Pooled composition and linkage targets, a size-curve target, weights that accumulate."""
+
+    no_cache = True  # the score depends on the batch and on earlier batches
+    number_of_endpoints = 1
+
+    def __init__(self, params: Parameters):
+        super().__init__(params)
+        if self.target_mn is None or self.target_mw is None:
+            raise ValueError("LigninCurveTarget needs target_mn and target_mw")
+        self.unit_mass = float(self._first(params.unit_mass, 196.0))
+        self.bin_tolerance = float(self._first(params.size_bin_tolerance, 0.05))
+        self.memory = max(float(self._first(params.batch_memory, 10.0)), 1.0)
+        self.integral_steps = float(self._first(params.integral_steps, 300.0))
+        self.integral_limit = float(self._first(params.integral_limit, 0.15))
+        self.size_target = schulz_zimm_bins(self.target_mn, self.target_mw, self.unit_mass)
+        self.size_weight = self.mixture_weight if self.use_mixture_roles else self.molecular_weight_weight
+        self.gains = {"composition": 1.0 / (2.0 * self.tolerance),
+                      "linkage": 1.0 / (2.0 * self.linkage_tolerance),
+                      "size": 1.0 / (2.0 * self.bin_tolerance),
+                      "branching": 1.0 / (2.0 * self.branching_tolerance)}
+        self.errors = {}  # error averaged over recent batches, per term
+        self.accumulated = {}
+        _population.logger.info(
+            "LigninCurveTarget: size target per bin (upper units %s, then open) = %s",
+            list(UNIT_BINS), np.round(self.size_target, 4).tolist(),
+        )
+
+    def _weights(self, term: str, error: np.ndarray) -> np.ndarray:
+        """gain * (recent error + accumulated error) for one term; updates the memory."""
+        if term not in self.errors:
+            self.errors[term] = error.astype(float)
+            self.accumulated[term] = np.zeros_like(error, dtype=float)
+        else:
+            self.errors[term] += (error - self.errors[term]) / self.memory
+        self.accumulated[term] = np.clip(
+            self.accumulated[term] + self.errors[term] / self.integral_steps,
+            -self.integral_limit, self.integral_limit,
+        )
+        return self.gains[term] * (self.errors[term] + self.accumulated[term])
+
+    def _bin(self, masses: np.ndarray) -> np.ndarray:
+        units = np.maximum(np.rint(masses / self.unit_mass), 1.0)
+        return np.searchsorted(np.array(UNIT_BINS, dtype=float), units, side="left")
+
+    def __call__(self, smilies: List[str]) -> ComponentResults:
+        population = super().__call__(smilies)
+        metadata = dict(population.metadata or {})
+        size = len(smilies)
+        if "h_count" not in metadata:  # nothing measurable in this batch
+            return ComponentResults([np.full(size, self.unknown_score, dtype=float)], metadata=metadata)
+
+        hgs = np.column_stack([metadata["h_count"], metadata["g_count"], metadata["s_count"]]).astype(float)
+        links = np.column_stack([metadata[f"{name}_count"] for name in self.linkage_names]).astype(float)
+        mass = np.array([np.nan if w is None else w for w in metadata["mol_weight"]], dtype=float)
+        branching = np.array([np.nan if b is None else b for b in metadata["branching_index"]], dtype=float)
+        scores, known, terms, misfit = self.score_features(hgs, links, mass, branching)
+        if misfit is not None:
+            metadata["curve_misfit"] = [misfit] * size
+        for name, values in terms.items():
+            metadata[f"molecule_{name}_term"] = [float(v) if k else None for v, k in zip(values, known)]
+        metadata["population_score_not_used"] = population.scores[0].tolist()
+        metadata["reward_mode"] = ["curve"] * size
+        return ComponentResults([scores], metadata=metadata)
+
+    def score_features(self, hgs, links, mass, branching):
+        """Scores from per-molecule counts (one row per molecule); updates the memory.
+
+        Returns (scores, known molecules, the four terms, size misfit of recent batches).
+        """
+        size = len(mass)
+        misfit = None
+        units = hgs.sum(axis=1)
+        known = (units > 0) & np.isfinite(mass)
+        terms = {name: np.zeros(size) for name in ("composition", "linkage", "size", "branching")}
+        parts = []  # (term values, weight in the mean)
+
+        # composition: error of the pooled fractions; credit by counts
+        pooled = hgs[known].sum(axis=0) / hgs[known].sum()
+        w = self._weights("composition", self.target - pooled)
+        terms["composition"] = (hgs - np.outer(units, self.target)) @ w / units[known].mean()
+        parts.append(("composition", self.composition_weight))
+
+        if self.use_linkage_target:
+            totals = links.sum(axis=1)
+            if links[known].sum() > 0:
+                pooled = links[known].sum(axis=0) / links[known].sum()
+                w = self._weights("linkage", self.linkage_target - pooled)
+                terms["linkage"] = (links - np.outer(totals, self.linkage_target)) @ w / max(totals[known].mean(), 1e-9)
+            parts.append(("linkage", self.linkage_weight))
+
+        if self.use_molecular_weight_target:
+            bins = self._bin(np.where(known, mass, self.unit_mass))
+            share = np.bincount(bins[known], minlength=len(self.size_target)) / known.sum()
+            w = self._weights("size", self.size_target - share)
+            terms["size"] = w[bins] - float(w @ self.size_target)
+            parts.append(("size", self.size_weight))
+            misfit = float(0.5 * np.abs(self.errors["size"]).sum())
+
+        if self.use_branching_target and np.isfinite(branching[known]).any():
+            usable = known & np.isfinite(branching)
+            w = self._weights("branching", np.array([self.target_branching_index - branching[usable].mean()]))
+            terms["branching"] = np.where(usable, (branching - self.target_branching_index) * w[0], 0.0)
+            parts.append(("branching", self.branching_weight))
+
+        total = sum(weight for _, weight in parts)
+        combined = sum(weight * np.clip(terms[name], -0.5, 0.5) for name, weight in parts) / total
+        scores = np.where(known, np.clip(0.5 + combined, 0.0, 1.0), self.unknown_score)
+        return scores, known, terms, misfit
