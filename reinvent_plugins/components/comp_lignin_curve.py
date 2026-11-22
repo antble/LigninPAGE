@@ -49,13 +49,23 @@ from .component_results import ComponentResults
 UNIT_BINS = (2, 3, 4, 5, 6, 7, 8, 10, 13, 17, 24)  # upper unit count of each bin; a last bin is open
 
 
-def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, longest: int = 400) -> np.ndarray:
-    """Target share of chains per bin of UNIT_BINS (+ one open bin).
+MISCANTHUS_UNITS = 1240.0 / 196.0  # mean chain length UNIT_BINS was laid out for
+
+
+def scaled_bins(mn: float, unit_mass: float) -> tuple:
+    """UNIT_BINS stretched in proportion to the target mean chain length (unchanged for Miscanthus)."""
+    scale = (mn / unit_mass) / MISCANTHUS_UNITS
+    return tuple(sorted({max(2, int(round(b * scale))) for b in UNIT_BINS}))
+
+
+def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, bins: tuple = UNIT_BINS) -> np.ndarray:
+    """Target share of chains per bin (upper unit counts in ``bins``, plus one open bin).
 
     p(n) is proportional to a gamma density at n units, n = 2..longest (a chain has at least one
     linkage); shape and scale are solved so that the discrete distribution has number-average
     mn and weight-average mw.
     """
+    longest = max(400, int(60 * mn / unit_mass))
     n = np.arange(2, longest + 1, dtype=float)
     mass = n * unit_mass
 
@@ -74,8 +84,8 @@ def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, longest: int = 400)
     if np.abs(fit.fun).max() > 1e-4:
         raise ValueError(f"no Schulz-Zimm curve with Mn={mn}, Mw={mw} on whole units of {unit_mass} Da")
     p = probabilities(fit.x)
-    index = np.searchsorted(np.array(UNIT_BINS, dtype=float), n, side="left")
-    return np.bincount(index, weights=p, minlength=len(UNIT_BINS) + 1)
+    index = np.searchsorted(np.array(bins, dtype=float), n, side="left")
+    return np.bincount(index, weights=p, minlength=len(bins) + 1)
 
 
 @add_tag("__parameters")
@@ -87,7 +97,8 @@ class Parameters(_population.Parameters):
     size_bin_tolerance: _population.FloatList = None  # default 0.05 (share of chains in a bin)
     batch_memory: _population.FloatList = None  # batches averaged for the error, default 10
     integral_steps: _population.FloatList = None  # steps for the accumulated error to equal the error, default 300
-    integral_limit: _population.FloatList = None  # bound of the accumulated error, default 0.15
+    integral_limit: _population.FloatList = None  # bound of the accumulated error, default 0.15; 0 = no accumulation
+    count_credit: _population.FloatList = None  # 1 (default): credit by counts; 0: by the molecule's own fractions
 
 
 @add_tag("__component")
@@ -106,7 +117,9 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         self.memory = max(float(self._first(params.batch_memory, 10.0)), 1.0)
         self.integral_steps = float(self._first(params.integral_steps, 300.0))
         self.integral_limit = float(self._first(params.integral_limit, 0.15))
-        self.size_target = schulz_zimm_bins(self.target_mn, self.target_mw, self.unit_mass)
+        self.count_credit = float(self._first(params.count_credit, 1.0)) > 0.0
+        self.bins = scaled_bins(self.target_mn, self.unit_mass)
+        self.size_target = schulz_zimm_bins(self.target_mn, self.target_mw, self.unit_mass, self.bins)
         self.size_weight = self.mixture_weight if self.use_mixture_roles else self.molecular_weight_weight
         self.gains = {"composition": 1.0 / (2.0 * self.tolerance),
                       "linkage": 1.0 / (2.0 * self.linkage_tolerance),
@@ -115,8 +128,9 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         self.errors = {}  # error averaged over recent batches, per term
         self.accumulated = {}
         _population.logger.info(
-            "LigninCurveTarget: size target per bin (upper units %s, then open) = %s",
-            list(UNIT_BINS), np.round(self.size_target, 4).tolist(),
+            "LigninCurveTarget: size target per bin (upper units %s, then open) = %s; "
+            "count credit %s, accumulation limit %s",
+            list(self.bins), np.round(self.size_target, 4).tolist(), self.count_credit, self.integral_limit,
         )
 
     def _weights(self, term: str, error: np.ndarray) -> np.ndarray:
@@ -134,7 +148,7 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
 
     def _bin(self, masses: np.ndarray) -> np.ndarray:
         units = np.maximum(np.rint(masses / self.unit_mass), 1.0)
-        return np.searchsorted(np.array(UNIT_BINS, dtype=float), units, side="left")
+        return np.searchsorted(np.array(self.bins, dtype=float), units, side="left")
 
     def __call__(self, smilies: List[str]) -> ComponentResults:
         population = super().__call__(smilies)
@@ -171,7 +185,10 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         # composition: error of the pooled fractions; credit by counts
         pooled = hgs[known].sum(axis=0) / hgs[known].sum()
         w = self._weights("composition", self.target - pooled)
-        terms["composition"] = (hgs - np.outer(units, self.target)) @ w / units[known].mean()
+        if self.count_credit:
+            terms["composition"] = (hgs - np.outer(units, self.target)) @ w / units[known].mean()
+        else:
+            terms["composition"] = (hgs / np.maximum(units, 1.0)[:, None] - self.target) @ w
         parts.append(("composition", self.composition_weight))
 
         if self.use_linkage_target:
@@ -179,7 +196,11 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
             if links[known].sum() > 0:
                 pooled = links[known].sum(axis=0) / links[known].sum()
                 w = self._weights("linkage", self.linkage_target - pooled)
-                terms["linkage"] = (links - np.outer(totals, self.linkage_target)) @ w / max(totals[known].mean(), 1e-9)
+                if self.count_credit:
+                    terms["linkage"] = (links - np.outer(totals, self.linkage_target)) @ w / max(totals[known].mean(), 1e-9)
+                else:
+                    own = links / np.maximum(totals, 1.0)[:, None] - self.linkage_target
+                    terms["linkage"] = np.where(totals > 0, own @ w, 0.0)
             parts.append(("linkage", self.linkage_weight))
 
         if self.use_molecular_weight_target:
