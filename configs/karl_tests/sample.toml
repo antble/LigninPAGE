@@ -1,0 +1,13 @@
+# Sampling as used for every evaluation: 1,000 molecules, up to 4,000 tokens, duplicates kept.
+# Run three times with seed = 1, 2, 3 and score each sample separately.
+run_type = "sampling"
+device = "cpu"
+seed = 1
+
+[parameters]
+model_file = "RL_curve_s42.model"
+output_file = "samples_1.csv"
+num_smiles = 1000
+unique_molecules = false
+smiles_file = ""
+max_sequence_length = 4000
