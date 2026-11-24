@@ -58,12 +58,13 @@ def scaled_bins(mn: float, unit_mass: float) -> tuple:
     return tuple(sorted({max(2, int(round(b * scale))) for b in UNIT_BINS}))
 
 
-def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, bins: tuple = UNIT_BINS) -> np.ndarray:
+def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, bins: tuple = UNIT_BINS, min_units: int = 2) -> np.ndarray:
     """Target share of chains per bin (upper unit counts in ``bins``, plus one open bin).
 
     p(n) is proportional to a gamma density at n units, n = 2..longest (a chain has at least one
     linkage); shape and scale are solved so that the discrete distribution has number-average
-    mn and weight-average mw.
+    mn and weight-average mw. With min_units > 2 the shares of shorter chains are then set to
+    zero and the rest rescaled: the target is the same curve, for the longer chains only.
     """
     longest = max(400, int(60 * mn / unit_mass))
     n = np.arange(2, longest + 1, dtype=float)
@@ -84,6 +85,9 @@ def schulz_zimm_bins(mn: float, mw: float, unit_mass: float, bins: tuple = UNIT_
     if np.abs(fit.fun).max() > 1e-4:
         raise ValueError(f"no Schulz-Zimm curve with Mn={mn}, Mw={mw} on whole units of {unit_mass} Da")
     p = probabilities(fit.x)
+    if min_units > 2:  # chains below min_units come from elsewhere: keep the rest of the curve
+        p = np.where(n >= min_units, p, 0.0)
+        p = p / p.sum()
     index = np.searchsorted(np.array(bins, dtype=float), n, side="left")
     return np.bincount(index, weights=p, minlength=len(bins) + 1)
 
@@ -101,6 +105,7 @@ class Parameters(_population.Parameters):
     count_credit: _population.FloatList = None  # 1 (default): credit by counts; 0: by the molecule's own fractions
     repeat_penalty: _population.FloatList = None  # score multiplier for a chain already seen in this stage; 1 (default) = off
     repeat_min_units: _population.FloatList = None  # only chains of at least this many units are penalised, default 4
+    size_min_units: _population.FloatList = None  # the size target covers chains of at least this many units, default 2
 
 
 @add_tag("__component")
@@ -124,7 +129,8 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         self.repeat_min_units = float(self._first(params.repeat_min_units, 4.0))
         self.seen = set()  # SMILES of the chains scored so far in this stage
         self.bins = scaled_bins(self.target_mn, self.unit_mass)
-        self.size_target = schulz_zimm_bins(self.target_mn, self.target_mw, self.unit_mass, self.bins)
+        self.size_min_units = int(self._first(params.size_min_units, 2.0))
+        self.size_target = schulz_zimm_bins(self.target_mn, self.target_mw, self.unit_mass, self.bins, self.size_min_units)
         self.size_weight = self.mixture_weight if self.use_mixture_roles else self.molecular_weight_weight
         self.gains = {"composition": 1.0 / (2.0 * self.tolerance),
                       "linkage": 1.0 / (2.0 * self.linkage_tolerance),
