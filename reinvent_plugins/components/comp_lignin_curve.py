@@ -99,6 +99,8 @@ class Parameters(_population.Parameters):
     integral_steps: _population.FloatList = None  # steps for the accumulated error to equal the error, default 300
     integral_limit: _population.FloatList = None  # bound of the accumulated error, default 0.15; 0 = no accumulation
     count_credit: _population.FloatList = None  # 1 (default): credit by counts; 0: by the molecule's own fractions
+    repeat_penalty: _population.FloatList = None  # score multiplier for a chain already seen in this stage; 1 (default) = off
+    repeat_min_units: _population.FloatList = None  # only chains of at least this many units are penalised, default 4
 
 
 @add_tag("__component")
@@ -118,6 +120,9 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         self.integral_steps = float(self._first(params.integral_steps, 300.0))
         self.integral_limit = float(self._first(params.integral_limit, 0.15))
         self.count_credit = float(self._first(params.count_credit, 1.0)) > 0.0
+        self.repeat_penalty = float(self._first(params.repeat_penalty, 1.0))
+        self.repeat_min_units = float(self._first(params.repeat_min_units, 4.0))
+        self.seen = set()  # SMILES of the chains scored so far in this stage
         self.bins = scaled_bins(self.target_mn, self.unit_mass)
         self.size_target = schulz_zimm_bins(self.target_mn, self.target_mw, self.unit_mass, self.bins)
         self.size_weight = self.mixture_weight if self.use_mixture_roles else self.molecular_weight_weight
@@ -162,6 +167,18 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         mass = np.array([np.nan if w is None else w for w in metadata["mol_weight"]], dtype=float)
         branching = np.array([np.nan if b is None else b for b in metadata["branching_index"]], dtype=float)
         scores, known, terms, misfit = self.score_features(hgs, links, mass, branching)
+        if self.repeat_penalty < 1.0:
+            # A chain that was produced before (earlier steps or earlier in this batch) is worth
+            # less, so the agent spreads over more chains. Short chains are exempt: there are only
+            # a few hundred distinct dimers and trimers, and the size target needs many of them.
+            units = hgs.sum(axis=1)
+            repeat = np.zeros(size, dtype=bool)
+            for i, smiles in enumerate(smilies):
+                if known[i] and units[i] >= self.repeat_min_units:
+                    repeat[i] = smiles in self.seen
+                    self.seen.add(smiles)
+            scores = np.where(repeat, scores * self.repeat_penalty, scores)
+            metadata["repeat"] = repeat.tolist()
         if misfit is not None:
             metadata["curve_misfit"] = [misfit] * size
         for name, values in terms.items():
