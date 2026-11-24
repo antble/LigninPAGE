@@ -106,6 +106,7 @@ class Parameters(_population.Parameters):
     repeat_penalty: _population.FloatList = None  # score multiplier for a chain already seen in this stage; 1 (default) = off
     repeat_min_units: _population.FloatList = None  # only chains of at least this many units are penalised, default 4
     size_min_units: _population.FloatList = None  # the size target covers chains of at least this many units, default 2
+    repeat_within_size: _population.FloatList = None  # 1: balance the repeat penalty inside each size bin; 0 (default): plain
 
 
 @add_tag("__component")
@@ -127,6 +128,7 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         self.count_credit = float(self._first(params.count_credit, 1.0)) > 0.0
         self.repeat_penalty = float(self._first(params.repeat_penalty, 1.0))
         self.repeat_min_units = float(self._first(params.repeat_min_units, 4.0))
+        self.repeat_within_size = float(self._first(params.repeat_within_size, 0.0)) > 0.0
         self.seen = set()  # SMILES of the chains scored so far in this stage
         self.bins = scaled_bins(self.target_mn, self.unit_mass)
         self.size_min_units = int(self._first(params.size_min_units, 2.0))
@@ -183,7 +185,17 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
                 if known[i] and units[i] >= self.repeat_min_units:
                     repeat[i] = smiles in self.seen
                     self.seen.add(smiles)
-            scores = np.where(repeat, scores * self.repeat_penalty, scores)
+            factor = np.where(repeat, self.repeat_penalty, 1.0)
+            if self.repeat_within_size:
+                # Balanced inside each size bin, the penalty leaves the bin's summed score as it
+                # was: a repeat loses to a new chain of the same length, but a length at which
+                # most chains have been seen does not lose to longer chains, where new ones are
+                # easy to find. The plain penalty moved the size distribution upwards.
+                bins = self._bin(np.where(known, mass, self.unit_mass))
+                for b in np.unique(bins[repeat]):
+                    members = known & (bins == b)
+                    factor[members] *= scores[members].sum() / max((scores[members] * factor[members]).sum(), 1e-9)
+            scores = np.clip(scores * factor, 0.0, 1.0)
             metadata["repeat"] = repeat.tolist()
         if misfit is not None:
             metadata["curve_misfit"] = [misfit] * size
