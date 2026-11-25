@@ -14,7 +14,7 @@ from reinvent.runmodes.samplers.reports import (
 )
 from reinvent.utils import get_reporter, read_smiles_csv_file, get_tokens_from_vocabulary
 from reinvent.runmodes.setup_sampler import setup_sampler
-from reinvent.models.model_factory.sample_batch import SampleBatch
+from reinvent.models.model_factory.sample_batch import SampleBatch, SmilesState
 from reinvent.scoring import Scorer
 from .validation import SamplingConfig
 

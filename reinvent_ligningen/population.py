@@ -28,7 +28,7 @@ from reinvent_plugins.components import comp_lignin_population as population_com
 from reinvent_plugins.components.comp_lignin_population import (
     LINKAGES, LigninPopulationTarget, Parameters,
 )
-from reinvent_ligningen import monomers
+from reinvent_ligningen import branching as branching_module, monomers
 
 FEEDSTOCKS = ("Beech", "Birch", "Wheatstraw", "Miscanthus", "Pine", "Poplar", "Spruce")
 PROPERTIES = (
@@ -105,6 +105,7 @@ def extract_rows(rows):
                       molecular_weight_da=float(features["mol_weight"]),
                       h_count=counts["H"], s_count=counts["S"], g_count=counts["G"],
                       monomer_count=total, branching_rings=features["branching_monomer_rings"],
+                      branching_monomer_count=features["branching_monomer_count"],
                       branching_index=float(features["branching_index"]) if total else None)
         result.update({f"{name}_count": int(features["linkages"][name]) for name in LINKAGES})
         return result
@@ -124,6 +125,7 @@ def summarize(rows):
     monomer_totals = {kind: sum(row[f"{kind}_count"] for row in good) for kind in ("h", "s", "g")}
     linkage_totals = {kind: sum(row[f"{kind}_count"] for row in good) for kind in LINKAGES}
     total_monomers = sum(monomer_totals.values())
+    branching_monomers = sum(row["branching_monomer_count"] for row in good)
     total_linkages = sum(linkage_totals.values())
     mn = float(masses.mean())
     mw = float(np.sum(masses ** 2) / np.sum(masses))
@@ -142,7 +144,8 @@ def summarize(rows):
         monomer_counts=monomer_totals, total_monomer_count=total_monomers,
         linkage_counts=linkage_totals, total_linkage_count=total_linkages,
         dispersity=mw / mn, mean_monomers_per_molecule=total_monomers / len(good),
-        branching_pooled=sum(row["branching_rings"] for row in good) / total_monomers,
+        branching_monomer_count=branching_monomers,
+        branching_pooled=sum(row["branching_rings"] for row in good) / branching_monomers,
         min_mw_da=float(masses.min()), max_mw_da=float(masses.max()),
         repeats_retained=True,
     )
@@ -178,6 +181,7 @@ def write_outputs(output, results):
         "scoring_source": str(Path(population_component.__file__).resolve()),
         "scoring_source_sha256": sha256(population_component.__file__),
         "monomer_source_sha256": sha256(monomers.__file__),
+        "branching_source_sha256": sha256(branching_module.__file__),
         "python": platform.python_version(), "rdkit": rdBase.rdkitVersion,
         "numpy": np.__version__, "populations": {},
     }
@@ -187,11 +191,10 @@ def write_outputs(output, results):
              "H/S/G fractions = pooled unit counts / pooled H+S+G count. "
              "Linkage fractions = pooled motif counts / pooled count of all seven linkage types.",
              "Mn = sum(M)/N; Mw = sum(M²)/sum(M). Masses use RDKit MolWt (Da).",
-             "Branching = arithmetic mean of each molecule's branching-ring count / recognized monomer-ring count, "
-             "matching LigninPopulationTarget. It is not the pooled branching ratio (reported separately in JSON).",
-             "Linkages and branching are operational SMARTS/graph descriptors from the installed scorer; "
-             "the alpha-O-4 count includes its existing beta-5 overlap correction. "
-             "They are not a complete experimental linkage assignment."]
+             "Branching = mean over molecules of the fraction of monomers bonded to three or more other "
+             "monomers. The branching ratio from total counts is given in the JSON file.",
+             "Linkage fractions are counted with the SMARTS patterns of the installed scorer; the alpha-O-4 "
+             "count includes its correction for overlap with beta-5."]
     for name, result in results.items():
         rows = result["rows"]
         fields = list(dict.fromkeys(key for row in rows for key in row))

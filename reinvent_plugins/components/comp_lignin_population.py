@@ -18,6 +18,7 @@ import logging
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Descriptors
+from reinvent_ligningen.branching import monomer_neighbors
 from reinvent_ligningen.monomers import classified_rings
 
 from .component_results import ComponentResults
@@ -702,7 +703,9 @@ class LigninPopulationTarget:
         if not Chem.MolToSmiles(mol):
             return None
 
-        monomers, branching_monomer_rings, branching_index = self._count_monomer_rings(mol)
+        monomers, branching_monomer_rings, branching_index, branching_dp = (
+            self._monomer_features(mol)
+        )
 
         linkage_counts = {
             name: len(mol.GetSubstructMatches(pattern, maxMatches=1000000))
@@ -722,11 +725,17 @@ class LigninPopulationTarget:
             "linkages": linkage_counts,
             "mol_weight": Descriptors.MolWt(mol),
             "branching_monomer_rings": branching_monomer_rings,
+            "branching_monomer_count": branching_dp,
             "branching_index": branching_index,
         }
 
     @staticmethod
     def _count_monomer_rings(mol: Chem.Mol) -> tuple[Counter, int, float]:
+        counts, branched, coefficient, _ = LigninPopulationTarget._monomer_features(mol)
+        return counts, branched, coefficient
+
+    @staticmethod
+    def _monomer_features(mol: Chem.Mol) -> tuple[Counter, int, float, int]:
         counts = Counter()
         monomer_rings = []
 
@@ -734,57 +743,7 @@ class LigninPopulationTarget:
             counts[kind] += 1
             monomer_rings.append(ring_atoms)
 
-        branching_monomer_rings = LigninPopulationTarget._count_branching_monomer_rings(
-            mol, monomer_rings
-        )
-        branching_index = (
-            float(branching_monomer_rings / len(monomer_rings))
-            if monomer_rings
-            else np.nan
-        )
-
-        return counts, branching_monomer_rings, branching_index
-
-    @staticmethod
-    def _count_branching_monomer_rings(mol: Chem.Mol, monomer_rings: list[set[int]]) -> int:
-        atom_to_ring_idx = {}
-
-        for ring_idx, ring_atoms in enumerate(monomer_rings):
-            for atom_idx in ring_atoms:
-                atom_to_ring_idx[atom_idx] = ring_idx
-
-        ring_connections = [set() for _ in monomer_rings]
-
-        for ring_idx, ring_atoms in enumerate(monomer_rings):
-            visited = set(ring_atoms)
-            queue = [(atom_idx, 0) for atom_idx in ring_atoms]
-
-            while queue:
-                atom_idx, depth = queue.pop(0)
-                atom = mol.GetAtomWithIdx(atom_idx)
-
-                for neighbor in atom.GetNeighbors():
-                    neighbor_idx = neighbor.GetIdx()
-
-                    if neighbor_idx in ring_atoms:
-                        continue
-
-                    other_ring_idx = atom_to_ring_idx.get(neighbor_idx)
-                    if other_ring_idx is not None and other_ring_idx != ring_idx:
-                        ring_connections[ring_idx].add(other_ring_idx)
-                        continue
-
-                    if neighbor_idx in visited:
-                        continue
-
-                    # Inter-unit connections can contain several atoms between
-                    # aromatic rings. Follow at most eight bonds so distant,
-                    # unrelated parts of a large graph are not counted as
-                    # local ring connections.
-                    if depth >= 8:
-                        continue
-
-                    visited.add(neighbor_idx)
-                    queue.append((neighbor_idx, depth + 1))
-
-        return sum(1 for connections in ring_connections if len(connections) > 2)
+        neighbors = monomer_neighbors(mol, monomer_rings)
+        branched = sum(len(connected) >= 3 for connected in neighbors)
+        coefficient = branched / len(neighbors) if neighbors else np.nan
+        return counts, branched, coefficient, len(neighbors)
