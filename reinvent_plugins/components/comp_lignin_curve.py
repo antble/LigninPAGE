@@ -106,6 +106,7 @@ class Parameters(_population.Parameters):
     repeat_penalty: _population.FloatList = None  # score multiplier for a chain already seen in this stage; 1 (default) = off
     repeat_min_units: _population.FloatList = None  # only chains of at least this many units are penalised, default 4
     size_min_units: _population.FloatList = None  # the size target covers chains of at least this many units, default 2
+    gain_scale: _population.FloatList = None  # multiplies the gains 1 / (2 * tolerance) of all four terms, default 1
     repeat_within_size: _population.FloatList = None  # 1: balance the repeat penalty inside each size bin; 0 (default): plain
 
 
@@ -138,6 +139,12 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
                       "linkage": 1.0 / (2.0 * self.linkage_tolerance),
                       "size": 1.0 / (2.0 * self.bin_tolerance),
                       "branching": 1.0 / (2.0 * self.branching_tolerance)}
+        # At full gain a term is at its bound of 0.5 for errors of a few percent, so the reward
+        # switches rather than steers and the population oscillates (period 53-64 steps). A
+        # smaller gain_scale makes the response proportional near the target; to keep what the
+        # accumulated error contributes, divide integral_steps and multiply integral_limit by it.
+        scale = float(self._first(params.gain_scale, 1.0))
+        self.gains = {name: gain * scale for name, gain in self.gains.items()}
         self.errors = {}  # error averaged over recent batches, per term
         self.accumulated = {}
         _population.logger.info(
