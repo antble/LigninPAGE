@@ -12,7 +12,7 @@ import numpy as np
 import parmed as pmd
 
 from .preparation import (ASSETS, cli_call, executable_path, existing_file,
-                          new_output, run_process, run_vmd)
+                        new_output, run_process, run_vmd)
 
 
 def _load_pair(psf, pdb):
@@ -20,9 +20,13 @@ def _load_pair(psf, pdb):
     coordinates = pmd.load_file(str(existing_file(pdb)))
     if not structure.atoms or len(structure.atoms) != len(coordinates.atoms):
         raise ValueError("PSF/PDB atom counts differ or input is empty")
+    # ParmEd's PDB reader ignores segments and renumbers residues past 9999
+    # when a new segment restarts at 1, so take residue numbers from the file.
+    pdb_resids = [int(line[22:26]) for line in _atom_lines(pdb)]
     if [(a.name, a.residue.name, a.residue.number) for a in structure.atoms] != [
-        (a.name, a.residue.name, a.residue.number) for a in coordinates.atoms
-    ]:
+        (a.name, a.residue.name, resid)
+        for a, resid in zip(coordinates.atoms, pdb_resids)
+    ] or len(pdb_resids) != len(structure.atoms):
         raise ValueError("PSF/PDB atom or residue ordering differs")
     xyz = coordinates.coordinates
     if xyz is None or xyz.shape != (len(structure.atoms), 3) or not np.isfinite(xyz).all():
@@ -61,6 +65,10 @@ def _edit_pdb(line, *, atom_id=None, resname=None, resid=None,
     return line.rstrip()
 
 
+MAX_SEGMENT_WATERS = 9999  # PDB resid field holds four digits
+MAX_PDB_ATOMS = 99999      # PDB atom serial field holds five digits
+
+
 def _write_pdb(path, lines):
     Path(path).write_text("\n".join(lines) + "\nEND\n")
 
@@ -74,10 +82,10 @@ def solvate_lignin(psf, pdb, output_dir, *, num_waters=2000,
     if not all(math.isfinite(value) and value > 0
                for value in (box_size, tolerance)):
         raise ValueError("box_size and tolerance must be finite and positive")
-    if num_waters > 9999:
-        raise ValueError("PDB output supports at most 9999 waters in one segment")
     psf, pdb = existing_file(psf), existing_file(pdb)
     solute = _load_pair(psf, pdb)
+    if len(solute.atoms) + 3 * num_waters > MAX_PDB_ATOMS:
+        raise ValueError(f"Solvated system would exceed the {MAX_PDB_ATOMS:,}-atom PDB limit")
     input_lines = _atom_lines(pdb)
     if len(input_lines) != len(solute.atoms):
         raise ValueError("Input PDB must contain one model matching the PSF")
@@ -101,11 +109,11 @@ def solvate_lignin(psf, pdb, output_dir, *, num_waters=2000,
         shutil.copyfile(pdb, work / "input.pdb")
         water = [
             _edit_pdb("ATOM      1  OH2 HOH A   1       0.000   0.000   0.000  1.00  0.00",
-                      resname="TIP3", segname="WAT"),
+                      resname="TIP3"),
             _edit_pdb("ATOM      2  H1  HOH A   1       0.957   0.000   0.000  1.00  0.00",
-                      resname="TIP3", segname="WAT"),
+                      resname="TIP3"),
             _edit_pdb("ATOM      3  H2  HOH A   1      -0.240   0.927   0.000  1.00  0.00",
-                      resname="TIP3", segname="WAT"),
+                      resname="TIP3"),
         ]
         _write_pdb(work / "water.pdb", water)
         packmol_input = (
@@ -131,29 +139,36 @@ def solvate_lignin(psf, pdb, output_dir, *, num_waters=2000,
             xyz = [float(packed_line[start:start + 8]) for start in (30, 38, 46)]
             solute_lines.append(_edit_pdb(source, xyz=xyz))
         _write_pdb(work / "solute.pdb", solute_lines)
-        water_lines = []
+        # One psfgen segment (WT1, WT2, ...) per 9999 waters.
         offset = len(solute.atoms)
-        for resid in range(1, num_waters + 1):
-            for template in water:
-                packed_line = packed[offset]
-                offset += 1
-                xyz = [float(packed_line[start:start + 8])
-                       for start in (30, 38, 46)]
-                water_lines.append(_edit_pdb(
-                    template, atom_id=len(water_lines) + 1,
-                    resname="TIP3", resid=resid, segname="WAT", xyz=xyz,
-                ))
-        _write_pdb(work / "water_system.pdb", water_lines)
+        segments = []
+        for first in range(0, num_waters, MAX_SEGMENT_WATERS):
+            segname = f"WT{len(segments) + 1}"
+            water_lines = []
+            for resid in range(1, min(MAX_SEGMENT_WATERS, num_waters - first) + 1):
+                for template in water:
+                    packed_line = packed[offset]
+                    offset += 1
+                    xyz = [float(packed_line[start:start + 8])
+                           for start in (30, 38, 46)]
+                    water_lines.append(_edit_pdb(
+                        template, atom_id=len(water_lines) + 1,
+                        resname="TIP3", resid=resid, segname=segname, xyz=xyz,
+                    ))
+            _write_pdb(work / f"water_{segname}.pdb", water_lines)
+            segments.append(segname)
         shutil.copyfile(ASSETS / "top_water_ions.rtf", work / "top_water_ions.rtf")
         shutil.copyfile(ASSETS / "par_water_ions.prm", work / "par_water_ions.prm")
         run_vmd(
             "package require psfgen\nresetpsf\n"
             "topology top_water_ions.rtf\n"
             "readpsf input.psf\ncoordpdb solute.pdb\n"
-            "segment WAT {\nfirst NONE\nlast NONE\nauto none\n"
-            "pdb water_system.pdb\n}\n"
-            "coordpdb water_system.pdb WAT\n"
-            "writepsf solvated.psf\nwritepdb solvated.pdb\n",
+            + "".join(
+                f"segment {name} {{\nfirst NONE\nlast NONE\nauto none\n"
+                f"pdb water_{name}.pdb\n}}\ncoordpdb water_{name}.pdb {name}\n"
+                for name in segments
+            )
+            + "writepsf solvated.psf\nwritepdb solvated.pdb\n",
             work, vmd=vmd, timeout=timeout, name="assemble_solvated",
         )
         final = _load_pair(work / "solvated.psf", work / "solvated.pdb")
@@ -174,7 +189,7 @@ def solvate_lignin(psf, pdb, output_dir, *, num_waters=2000,
             raise RuntimeError("Solvation changed solute connectivity")
         _report(work, **settings, status="ok", minimized=False,
                 atom_count=len(final.atoms), output_psf="solvated.psf",
-                output_pdb="solvated.pdb",
+                output_pdb="solvated.pdb", water_segments=segments,
                 solvent_parameter_file="par_water_ions.prm")
         return {"status": "ok", "output_dir": str(work),
                 "psf": str(work / "solvated.psf"),

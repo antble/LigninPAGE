@@ -50,9 +50,9 @@ The minimized pair is written as:
    structures/molecule_00001/minimization/lignin_min.psf
    structures/molecule_00001/minimization/lignin_min.pdb
 
-``structures/manifest.csv`` records every source row, canonical SMILES,
+``structures/conversion_results.csv`` records every source row, canonical SMILES,
 S/G/H counts, molecular mass, status, and relative PSF/PDB paths. Failed rows
-remain visible in the manifest and contain an ``error.log``. Use a new output
+remain listed in this file and contain an ``error.log``. Use a new output
 directory for each run.
 
 To generate topology and coordinates without minimization:
@@ -76,7 +76,7 @@ The standalone minimizer is useful when starting from an existing PSF/PDB:
 --------------------------
 
 ``lignin-package`` reads only rows marked ``status=ok`` and
-``minimized=True`` in the conversion manifest. It uses the existing minimized
+``minimized=True`` in ``conversion_results.csv``. It uses the existing minimized
 files directly, packs one copy of each with Packmol, and merges their PSFs
 while preserving atom types and bonded terms.
 
@@ -89,7 +89,7 @@ The packed directory contains:
 .. code-block:: text
 
    structures_packed/
-   |-- manifest.csv
+   |-- segments.csv
    |-- packmol.inp
    |-- packmol.log
    |-- packed_lignin.pdb
@@ -147,6 +147,7 @@ TIP3 waters in a cubic Packmol box:
        --num-waters 2000 \
        --box-size 50
 
-This implementation currently supports at most 9,999 waters in its single
-water segment and is intended for smaller solutes. Use the VMD workflow or a
-segmented large-system builder when the required water count is larger.
+Water is written in segments ``WT1``, ``WT2``, ... of at most 9,999 molecules
+each, the limit of the PDB residue field. The whole solvated system must stay
+within the 99,999-atom PDB limit (about 33,000 waters around a small solute).
+Use VMD ``solvate`` or another large-system builder beyond that.

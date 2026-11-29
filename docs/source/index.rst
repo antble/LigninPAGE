@@ -15,3 +15,4 @@ MD-ready library assembly.
    sampling
    reinforcement_learning
    md_ready_assembly
+   workflow

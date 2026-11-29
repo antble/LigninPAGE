@@ -101,12 +101,12 @@ def extract_rows(rows):
         counts = features["monomers"]
         total = sum(counts.values())
         result = dict(status="ok" if total else "no_recognized_lignin_units",
-                      canonical_smiles=canonical, fragment_count=len(Chem.GetMolFrags(mol)),
-                      molecular_weight_da=float(features["mol_weight"]),
-                      h_count=counts["H"], s_count=counts["S"], g_count=counts["G"],
-                      monomer_count=total, branching_rings=features["branching_monomer_rings"],
-                      branching_monomer_count=features["branching_monomer_count"],
-                      branching_index=float(features["branching_index"]) if total else None)
+                    canonical_smiles=canonical, fragment_count=len(Chem.GetMolFrags(mol)),
+                    molecular_weight_da=float(features["mol_weight"]),
+                    h_count=counts["H"], s_count=counts["S"], g_count=counts["G"],
+                    monomer_count=total, branching_rings=features["branching_monomer_rings"],
+                    branching_monomer_count=features["branching_monomer_count"],
+                    branching_index=float(features["branching_index"]) if total else None)
         result.update({f"{name}_count": int(features["linkages"][name]) for name in LINKAGES})
         return result
 

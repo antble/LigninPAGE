@@ -86,6 +86,7 @@ all = [
 lignin-to-3d = "reinvent_ligningen.convert:main"
 lignin-minimize = "reinvent_ligningen.minimize:main"
 lignin-package = "reinvent_ligningen.packager:main"
+lignin-pack-fast = "reinvent_ligningen.fast_pack:main"
 lignin-solvate = "reinvent_ligningen.solvate:main"
 reinvent-lignin = "reinvent.Reinvent:main_script"
 reinvent = "reinvent.Reinvent:main_script"

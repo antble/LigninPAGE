@@ -223,7 +223,7 @@ def _generate_psfgen_tcl_from_smiles(self):
                         if dname == "BO4":
                             Cb = mol.GetAtomWithIdx(match[0])
                             if any(mol.GetAtomWithIdx(nb.GetIdx()).HasProp("ringAtom")
-                                   for nb in Cb.GetNeighbors()):
+                                for nb in Cb.GetNeighbors()):
                                 continue
                         # END CHANGED
                         clearC1(mol, int(r1.GetProp("residue")), match)

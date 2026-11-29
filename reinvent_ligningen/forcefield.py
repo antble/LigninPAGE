@@ -14,7 +14,6 @@ DEFAULT_PARAMETERS = (
     ASSETS / "par_all36_cgenff.prm",
 )
 
-
 def _distance(left, right):
     """Weighted edit distance used by the original LigninBuilder routine."""
     previous = [float(index) for index in range(len(right) + 1)]

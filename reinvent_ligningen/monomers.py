@@ -21,7 +21,7 @@ def classified_rings(mol):
                 if neighbor.GetIdx() in ring or neighbor.GetAtomicNum() != 8:
                     continue
                 others = [a for a in neighbor.GetNeighbors()
-                          if a.GetIdx() != i and a.GetAtomicNum() != 1]
+                        if a.GetIdx() != i and a.GetAtomicNum() != 1]
                 if (len(others) == 1 and others[0].GetAtomicNum() == 6
                         and others[0].GetTotalNumHs(includeNeighbors=True) == 3):
                     methoxy += 1

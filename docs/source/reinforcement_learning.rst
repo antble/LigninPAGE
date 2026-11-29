@@ -46,6 +46,15 @@ The example values are placeholders. Replace them with values appropriate for
 the feedstock, fractionation, pretreatment, or model population being studied.
 Targets must use the same operational definitions as the scoring component.
 
+The branching index is the fraction of monomers bonded to three or more
+other monomers, the same definition as in LigninGraphs. The scorer rebuilds
+the monomer graph from the SMILES: each aromatic ring and its side chain is
+one monomer, and two monomers are connected when a carbon bond or an ether
+oxygen joins them. Beta-1 acceptor units are included, also in the
+dearomatized form that LigninGraphs produces. The batch value is the mean
+over molecules. Monomers that the scorer does not recognize in the SMILES
+are left out of the graph.
+
 The H/G/S composition contribution is based on the difference between target
 and batch fractions. For molecule ``i``:
 

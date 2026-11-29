@@ -71,8 +71,8 @@ def run_process(command, work, log_name, timeout, *, stdin=None, marker=None,
 def run_vmd(body, work, *, vmd=None, timeout=600, name="prepare"):
     marker = "REINVENT_LIGNIN_PREPARATION_COMPLETE"
     script = ('if {[catch {\n' + body + '\n} err]} {\n'
-              'puts stderr $err\nexit 1\n}\n'
-              f'puts "{marker}"\nexit 0\n')
+            'puts stderr $err\nexit 1\n}\n'
+            f'puts "{marker}"\nexit 0\n')
     (work / f"{name}.tcl").write_text(script)
     run_process([resolve_vmd_executable(vmd), "-dispdev", "text", "-e", f"{name}.tcl"],
                 work, f"{name}.log", timeout, marker=marker)

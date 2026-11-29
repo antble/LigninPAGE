@@ -21,3 +21,9 @@ structures*/
 *.chkpt
 *.pt
 *.pth
+
+# Nextflow
+work/
+.nextflow/
+.nextflow.log*
+results*/

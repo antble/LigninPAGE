@@ -1,3 +1,9 @@
+# Miscanthus targets from:
+#   Dellon, L. D.; Yanez, A. J.; Li, W.; Mabon, R.; Broadbelt, L. J.
+#   Computational Generation of Lignin Libraries from Diverse Biomass Sources.
+#   Energy Fuels 2017, 31 (8), 8263-8274. https://doi.org/10.1021/acs.energyfuels.7b01150
+# Targets used: S/G/H composition, linkage fractions, Mn, Mw, branching coefficient.
+# Targets that are zero are applied as filters in both stages.
 
 run_type = "staged_learning"
 device = "cpu"

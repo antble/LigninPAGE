@@ -54,6 +54,12 @@ Run the following commands from the repository root:
    $ conda env create -f environment.yml
    $ conda activate reinventlignin
 
+Install the project using ``pyproject.toml``:
+
+.. code-block:: console
+
+   $ python -m pip install .
+
 The environment installs the project with its ``topology`` extra, including
 ParmEd. Verify the installed commands with:
 

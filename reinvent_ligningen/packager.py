@@ -21,11 +21,11 @@ PSF_SECTIONS = (
 
 
 def read_sources(source_dir):
-    """Return successful minimized PSF/PDB pairs listed in manifest.csv."""
+    """Return successful minimized PSF/PDB pairs listed in conversion_results.csv."""
     source_dir = Path(source_dir).expanduser().resolve()
-    manifest = existing_file(source_dir / "manifest.csv")
+    results = existing_file(source_dir / "conversion_results.csv")
     sources = []
-    with manifest.open(newline="", encoding="utf-8-sig") as handle:
+    with results.open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
             if row.get("status") != "ok" or row.get("minimized", "").lower() != "true":
                 continue
@@ -33,14 +33,14 @@ def read_sources(source_dir):
             pdb = existing_file(source_dir / row["pdb"])
             sources.append((row, psf, pdb))
     if not sources:
-        raise ValueError("manifest.csv contains no successful minimized structures")
+        raise ValueError("conversion_results.csv contains no successful minimized structures")
     return source_dir, sources
 
 
 def pdb_atoms(path):
     """Read PDB atom records and coordinates."""
     lines = [line for line in Path(path).read_text().splitlines()
-             if line.startswith(("ATOM  ", "HETATM"))]
+            if line.startswith(("ATOM  ", "HETATM"))]
     if not lines:
         raise ValueError(f"No atoms found in {path}")
     coordinates = np.array([
@@ -171,7 +171,7 @@ def normalize_packed_pdb(path, atom_counts):
 def package_lignins(source_dir, output_dir=None, *, padding=10.0,
                     packing_fraction=0.30, tolerance=2.0, seed=42,
                     packmol=None):
-    """Pack manifest-approved minimized lignins and merge their PSFs."""
+    """Pack the minimized lignins that converted successfully and merge their PSFs."""
     if padding <= 0 or tolerance <= 0 or not 0 < packing_fraction <= 1:
         raise ValueError("padding, tolerance, and packing fraction must be positive")
     source_dir, sources = read_sources(source_dir)
@@ -220,7 +220,7 @@ seed {seed}
 
     fields = ["combined_index", "molecule", "source_row", "SMILES",
               "segment", "atoms", "source_psf", "source_pdb"]
-    with (work / "manifest.csv").open("w", newline="") as handle:
+    with (work / "segments.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
         for index, ((row, psf, pdb), atoms) in enumerate(zip(sources, atom_counts), 1):
@@ -246,7 +246,7 @@ seed {seed}
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", dest="source_dir", required=True,
-                        help="Conversion output containing manifest.csv")
+                        help="Conversion output containing conversion_results.csv")
     parser.add_argument("--output", dest="output_dir",
                         help="Sibling package directory (default: INPUT_packed)")
     parser.add_argument("--padding", type=float, default=10.0)

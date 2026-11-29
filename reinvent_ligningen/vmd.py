@@ -14,7 +14,8 @@ def resolve_vmd_executable(vmd=None):
     executable = vmd or os.environ.get("VMD_EXECUTABLE") or shutil.which("vmd")
     if executable:
         return str(Path(executable).expanduser())
-    for pattern in ("VMD*.app/Contents/vmd*/vmd_*",
+    for pattern in ("VMD*.app/Contents/MacOS/startup.command",
+                    "VMD*.app/Contents/vmd*/vmd_*",
                     "VMD*.app/Contents/MacOS/VMDLauncher"):
         for candidate in sorted(Path("/Applications").glob(pattern)):
             if candidate.is_file() and os.access(candidate, os.X_OK):
@@ -37,7 +38,7 @@ def build_structure(mol, work_dir, *, vmd=None, plugin_dir=None, timeout=3600,
     from .topology import _generate_psfgen_tcl_from_smiles
 
     if any(stereo.specified == Chem.StereoSpecified.Specified
-           for stereo in Chem.FindPotentialStereo(mol)):
+        for stereo in Chem.FindPotentialStereo(mol)):
         raise ValueError("Template construction cannot preserve specified stereochemistry")
     executable = resolve_vmd_executable(vmd)
     work_dir = Path(work_dir).resolve()
@@ -56,8 +57,8 @@ def build_structure(mol, work_dir, *, vmd=None, plugin_dir=None, timeout=3600,
     body = (setup + "package require ligninbuilder\npackage require psfgen\n"
             "source psfgen.tcl\n::ligninbuilder::makelignincoordinates . .\n")
     script = ("if {[catch {\n" + body + "} err]} {\n"
-              "puts stderr $err\nexit 1\n}\n"
-              f'puts "{marker}"\nexit 0\n')
+            "puts stderr $err\nexit 1\n}\n"
+            f'puts "{marker}"\nexit 0\n')
     
     (work_dir / "build.tcl").write_text(script, encoding="utf-8")
     with (work_dir / "vmd.log").open("w", encoding="utf-8") as log:
@@ -80,8 +81,8 @@ def build_structure(mol, work_dir, *, vmd=None, plugin_dir=None, timeout=3600,
     from .forcefield import find_missing_terms
     missing = find_missing_terms(psf_file, work_dir / "extraparameters.prm")
     details = {"missing_terms": missing, "minimized": False,
-               "psf": str(psf_file), "pdb": str(pdb_file),
-               "stereochemistry": "template assigned; bond orders and stereo not verified"}
+            "psf": str(psf_file), "pdb": str(pdb_file),
+            "stereochemistry": "template assigned; bond orders and stereo not verified"}
     if minimize:
         from .minimize import minimize_lignin
         minimized = minimize_lignin(
@@ -89,6 +90,6 @@ def build_structure(mol, work_dir, *, vmd=None, plugin_dir=None, timeout=3600,
             n_steps=n_steps, cores=cores, namd=namd, vmd=vmd,
         )
         details.update(minimized=True, minimization=minimized,
-                       psf=minimized["psf"], pdb=minimized["pdb"])
+                    psf=minimized["psf"], pdb=minimized["pdb"])
         
     return details

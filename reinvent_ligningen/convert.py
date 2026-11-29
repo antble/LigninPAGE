@@ -1,6 +1,12 @@
-"""Convert lignin SMILES into checked and optionally minimized PSF/PDB files."""
+"""Convert lignin SMILES into checked and optionally minimized PSF/PDB files.
+
+Only SMILES that RDKit parses and that pass the lignin validity check
+(N monomer units joined by N - 1 recognised linkages; see validation.py) are
+converted. Other rows are recorded as failed in conversion_results.csv and never built.
+"""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from dataclasses import dataclass
 import json
@@ -12,6 +18,7 @@ from rdkit import Chem
 from rdkit.Chem import Descriptors
 
 from .monomers import count_monomer_rings
+from .validation import check_lignin
 from .vmd import build_structure
 
 
@@ -19,7 +26,6 @@ from .vmd import build_structure
 class Record:
     source_row: int
     smiles: str
-
 
 def read_records(path):
     """Read a SMILES CSV/TSV or a text file with one SMILES per line."""
@@ -74,15 +80,70 @@ def parse_molecule(smiles):
         raise ValueError("Radical structures are not supported")
     if not sum(count_monomer_rings(mol).values()):
         raise ValueError("No S/G/H-like aromatic ring detected")
+    # Reject SMILES that parse but do not form one connected lignin chain, e.g.
+    # generated molecules with dearomatized or non-lignin rings.
+    check_lignin(mol)
     return mol
+
+
+def _convert_one(task):
+    """Parse, check, build and minimize one input row; return its results row."""
+    number, record, output_dir, options = task
+    name = f"molecule_{number:05d}"
+    work_dir = output_dir / name
+    work_dir.mkdir()
+    row = {
+        "molecule": name,
+        "source_row": record.source_row,
+        "SMILES": record.smiles,
+        "status": "failed",
+        "minimized": False,
+        "error": "",
+    }
+    try:
+        mol = parse_molecule(record.smiles)
+        row.update(count_monomer_rings(mol))
+        row.update({key: value for key, value in check_lignin(mol).items()
+                    if key != "lignin_valid"})
+        row.update(
+            canonical_smiles=Chem.MolToSmiles(mol),
+            mol_weight=Descriptors.MolWt(mol),
+        )
+        details = build_structure(mol, work_dir, **options)
+        psf = Path(details.get("psf", work_dir / "lignin.psf"))
+        pdb = Path(details.get("pdb", work_dir / "lignin.pdb"))
+        minimization = details.get("minimization", {})
+        row.update(
+            status="ok",
+            minimized=details["minimized"],
+            ring_passes=minimization.get("ring_passes", ""),
+            max_bond_A=minimization.get("max_bond_A", ""),
+            psf=str(psf.relative_to(output_dir)),
+            pdb=str(pdb.relative_to(output_dir)),
+        )
+    except Exception as exc:
+        row.update(psf="", pdb="", error=f"{type(exc).__name__}: {exc}")
+        (work_dir / "error.log").write_text(traceback.format_exc())
+    return row
 
 
 def convert_batch(input_path, output_dir, *, limit=None, vmd=None,
                 plugin_dir=None, minimize=True, cores=1,
-                n_steps=(1000, 4000, 5000), namd=None):
-    """Build one LigninBuilder PSF/PDB pair for every input row."""
+                n_steps=(1000, 4000, 5000), namd=None, workers=1):
+    """Build one LigninBuilder PSF/PDB pair for every input row.
+
+    cores is the number of NAMD threads per molecule; a single lignin molecule
+    minimizes fastest on one core. workers is the number of molecules built at
+    the same time; use it to spread a batch over the available cores, e.g.
+    workers=8, cores=1. Each molecule runs in its own folder, and nearly all of
+    its time is spent in the VMD and NAMD subprocesses, so threads give real
+    parallelism (and avoid fork, which crashes on macOS). Results are written
+    in input order.
+    """
     if cores < 1 or not n_steps or any(step < 1 for step in n_steps):
         raise ValueError("cores and minimization steps must be positive")
+    if workers < 1:
+        raise ValueError("workers must be positive")
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
 
@@ -104,65 +165,41 @@ def convert_batch(input_path, output_dir, *, limit=None, vmd=None,
             "plugin_dir": plugin_dir,
             "minimize": minimize,
             "cores": cores,
+            "workers": workers,
             "n_steps": list(n_steps),
             "namd": namd,
         },
     }, indent=2) + "\n")
 
     fields = ["molecule", "source_row", "SMILES", "canonical_smiles",
-            "status", "S", "G", "H", "mol_weight", "minimized",
+            "status", "S", "G", "H", "monomer_count", "linkage_count",
+            "mol_weight", "minimized", "ring_passes", "max_bond_A",
             "psf", "pdb", "error"]
     results = []
-    with (output_dir / "manifest.csv").open("w", newline="", encoding="utf-8") as handle:
+    with (output_dir / "conversion_results.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
-        for number, record in enumerate(records, 1):
-            name = f"molecule_{number:05d}"
-            work_dir = output_dir / name
-            work_dir.mkdir()
-            row = {
-                "molecule": name,
-                "source_row": record.source_row,
-                "SMILES": record.smiles,
-                "status": "failed",
-                "minimized": False,
-                "error": "",
-            }
-            try:
-                mol = parse_molecule(record.smiles)
-                row.update(count_monomer_rings(mol))
-                row.update(
-                    canonical_smiles=Chem.MolToSmiles(mol),
-                    mol_weight=Descriptors.MolWt(mol),
+        options = dict(vmd=vmd, plugin_dir=plugin_dir, minimize=minimize,
+                       cores=cores, n_steps=n_steps, namd=namd)
+        tasks = [(number, record, output_dir, options)
+                 for number, record in enumerate(records, 1)]
+        executor = None
+        if workers > 1:
+            executor = ThreadPoolExecutor(max_workers=workers)
+        try:
+            rows = executor.map(_convert_one, tasks) if executor else map(_convert_one, tasks)
+            for number, row in enumerate(rows, 1):
+                writer.writerow(row)
+                handle.flush()
+                results.append(row)
+                print(
+                    f"[{number}/{len(records)}] {row['molecule']}: "
+                    f"{row['status']} {row['error']}",
+                    flush=True,
                 )
-                details = build_structure(
-                    mol,
-                    work_dir,
-                    vmd=vmd,
-                    plugin_dir=plugin_dir,
-                    minimize=minimize,
-                    cores=cores,
-                    n_steps=n_steps,
-                    namd=namd,
-                )
-                psf = Path(details.get("psf", work_dir / "lignin.psf"))
-                pdb = Path(details.get("pdb", work_dir / "lignin.pdb"))
-                row.update(
-                    status="ok",
-                    minimized=details["minimized"],
-                    psf=str(psf.relative_to(output_dir)),
-                    pdb=str(pdb.relative_to(output_dir)),
-                )
-            except Exception as exc:
-                row.update(psf="", pdb="", error=f"{type(exc).__name__}: {exc}")
-                (work_dir / "error.log").write_text(traceback.format_exc())
-            writer.writerow(row)
-            handle.flush()
-            results.append(row)
-            print(
-                f"[{number}/{len(records)}] {name}: {row['status']} {row['error']}",
-                flush=True,
-            )
+        finally:
+            if executor:
+                executor.shutdown(cancel_futures=True)
     return results
 
 
@@ -174,7 +211,10 @@ def main(argv=None):
     parser.add_argument("--vmd", help="VMD executable (otherwise auto-detected)")
     parser.add_argument("--plugin-dir", help="LigninBuilder plugin directory")
     parser.add_argument("--namd", help="NAMD executable (otherwise auto-detected)")
-    parser.add_argument("--cores", type=int, default=1)
+    parser.add_argument("--cores", type=int, default=1,
+                        help="NAMD threads per molecule (default 1, usually fastest)")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Molecules built in parallel (default 1)")
     parser.add_argument("--minimization-steps", dest="n_steps", type=int,
                         nargs="+", default=(1000, 4000, 5000))
     parser.add_argument("--no-minimize", dest="minimize", action="store_false")
@@ -186,7 +226,7 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         parser.exit(2, f"Error: {exc}\n")
     failed = sum(row["status"] != "ok" for row in results)
-    print(f"Converted: {len(results) - failed}; failed: {failed}. See manifest.csv.")
+    print(f"Converted: {len(results) - failed}; failed: {failed}. See conversion_results.csv.")
     return 1 if failed else 0
 
 

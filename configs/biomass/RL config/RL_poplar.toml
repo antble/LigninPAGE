@@ -1,0 +1,71 @@
+# Poplar: experimental targets from LigninGraphs, Table 1 (2022).
+# https://doi.org/10.1186/s13321-022-00627-2
+# https://pmc.ncbi.nlm.nih.gov/articles/PMC9261032/#Tab1
+# Percentages are converted to fractions.
+# There are no experimental Mn, Mw or branching values for these feedstocks.
+# Run from this directory.
+
+run_type = "staged_learning"
+device = "cpu"
+tb_logdir = "tb_RL_Poplar"
+json_out_config = "json_RL_Poplar.json"
+
+[parameters]
+prior_file = "lignin_generator.model"
+agent_file = "lignin_generator.model"
+
+summary_csv_prefix = "RL_Poplar"
+batch_size = 128
+max_sequence_length = 3000
+
+[learning_strategy]
+type = "dap"
+sigma = 128
+rate = 0.0001
+
+[[stage]]
+chkpt_file = "RL_Poplar.model"
+termination = "tolerance"
+max_score = 1.0
+min_steps = 50
+max_steps = 1500
+
+[stage.scoring]
+type = "arithmetic_mean"
+
+[[stage.scoring.component]]
+[stage.scoring.component.BanLigninFeatures]
+[[stage.scoring.component.BanLigninFeatures.endpoint]]
+name = "Enforce zero-valued Poplar targets"
+params.ban_monomers = ["H"]
+params.ban_linkages = ["4-O-5", "alpha-O-4", "beta-1"]
+
+[[stage.scoring.component]]
+[stage.scoring.component.LigninPopulationTarget]
+[[stage.scoring.component.LigninPopulationTarget.endpoint]]
+name = "Poplar experimental population target"
+weight = 1.0
+
+[stage.scoring.component.LigninPopulationTarget.endpoint.params]
+target_h_fraction = 0.000
+target_g_fraction = 0.370
+target_s_fraction = 0.630
+tolerance = 0.05
+composition_weight = 1.0
+
+target_beta_o_4_fraction = 0.780
+target_beta_5_fraction = 0.070
+target_beta_beta_fraction = 0.150
+target_5_5_fraction = 0.001
+target_4_o_5_fraction = 0.000
+target_beta_1_fraction = 0.000
+target_alpha_o_4_fraction = 0.000
+linkage_tolerance = 0.05
+linkage_weight = 1.0
+
+# No experimental size or branching targets are reported in Table 1.
+molecular_weight_weight = 0.0
+mixture_weight = 0.0
+branching_weight = 0.0
+
+unknown_score = 0.0
