@@ -76,7 +76,8 @@ The MD preparation stages also require external programs:
 * VMD with the LigninBuilder Tcl plugin for template coordinates and PSF
   generation
 * NAMD for vacuum minimization
-* PackMOL for assembling multiple minimized lignins
+* Packmol only for ``lignin-solvate``, which places a fixed number of water
+  molecules; packing the lignins needs no external program
 
 The example scripts use these environment variables:
 
@@ -84,7 +85,7 @@ The example scripts use these environment variables:
 
    $ export VMD_EXECUTABLE=/Applications/VMD2b1.app/Contents/MacOS/startup.command
    $ export NAMD_EXECUTABLE=/path/to/namd3
-   $ export PACKMOL_EXECUTABLE=/path/to/packmol
+   $ export PACKMOL_EXECUTABLE=/path/to/packmol   # only for lignin-solvate
 
 Model files and research datasets are not bundled. Supply a compatible
 standard REINVENT checkpoint and a lignin training set before running the
@@ -110,14 +111,8 @@ column:
    $ lignin-to-3d --input sampling.csv --output structures
    $ lignin-package --input structures --output structures_packed
 
-The complete executable example uses the included Miscanthus CSV:
-
-.. code-block:: console
-
-   $ cd examples
-   $ bash lignin_workflow.sh demo
-
-The equivalent notebook is ``examples/lignin_workflow.ipynb``.
+The complete executable example is the notebook
+``examples/lignin_workflow.ipynb``, which uses the included Miscanthus CSV.
 
 Build the documentation
 -----------------------
