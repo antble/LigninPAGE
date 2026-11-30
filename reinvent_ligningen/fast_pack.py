@@ -1,14 +1,14 @@
 """Pack minimized lignin PDBs into one box by random insertion.
 
-A fast alternative to PACKMOL for loosely packed boxes. Each molecule keeps its
-minimized geometry and is placed with a random rotation and a random position
-inside the box. A placement is accepted only if every atom is at least
-``tolerance`` from all atoms already placed; otherwise a new random placement
-is tried. Molecules are inserted largest first, while there is most free space.
+Each molecule keeps its minimized geometry and is placed with a random rotation
+and a random position inside the box. A placement is accepted only if every
+atom is at least ``tolerance`` from all atoms already placed; otherwise a new
+random placement is tried. Molecules are inserted largest first, while there
+is most free space.
 
-The box is sized as for the PACKMOL workflow: the molecules' bounding boxes
-(at least 5 Å per side) fill ``packing_fraction`` of the inner box, which also
-holds the largest molecule, and ``padding`` is added on each side.
+The molecules' bounding boxes (at least 5 Å per side) fill
+``packing_fraction`` of the placement region (the box minus ``padding`` on
+each side), which is also at least as long as the largest molecule.
 
 The output keeps every PDB field except the coordinates and lists the
 molecules in the same order as ``sorted(directory.glob(pattern))``, so
@@ -85,10 +85,26 @@ def pack_lignins(structures_dir, output_pdb="packed_lignin.pdb", *, pattern="lig
     the run time. Raises RuntimeError if a molecule cannot be placed within
     ``max_attempts`` tries; lower ``packing_fraction`` in that case.
     """
-    structures_dir, output_pdb = Path(structures_dir), Path(output_pdb)
+    structures_dir = Path(structures_dir)
     files = sorted(structures_dir.glob(pattern))
     if not files:
         raise FileNotFoundError(f"No {pattern} files in {structures_dir}")
+    return pack_pdb_files(files, output_pdb, padding=padding,
+                          packing_fraction=packing_fraction, tolerance=tolerance,
+                          seed=seed, max_attempts=max_attempts,
+                          rebuild_every=rebuild_every, verbose=verbose)
+
+
+def pack_pdb_files(files, output_pdb="packed_lignin.pdb", *, padding=10.0,
+                   packing_fraction=0.30, tolerance=2.0, seed=42, max_attempts=10_000,
+                   rebuild_every=25, verbose=True):
+    """Pack the given single-molecule PDB files, written out in the order given.
+
+    Takes the same options as ``pack_lignins`` and returns the same dict.
+    """
+    files, output_pdb = [Path(path) for path in files], Path(output_pdb)
+    if not files:
+        raise ValueError("No PDB files to pack")
     molecules = [_read_pdb(path) for path in files]
     box = box_size([xyz for _, xyz in molecules], padding=padding,
                    packing_fraction=packing_fraction)
@@ -123,14 +139,14 @@ def pack_lignins(structures_dir, output_pdb="packed_lignin.pdb", *, pattern="lig
             print(f"  placed {count}/{len(order)} "
                   f"({time.perf_counter() - start:.0f} s)", flush=True)
 
-    # Write in the original (sorted) order, keeping every field except coordinates.
+    # Write in the input order, keeping every field except coordinates.
     out = ["REMARK   Packed by random insertion, "
            f"seed {seed}, tolerance {tolerance} A, box {box:.1f} A"]
     serial = 0
     for (lines, _), xyz in zip(molecules, placed_xyz):
         for line, (x, y, z) in zip(lines, xyz):
             serial += 1
-            # Hexadecimal above 99999, as PACKMOL writes it (ParmEd and VMD read it)
+            # Hexadecimal above 99999, which ParmEd and VMD read
             serial_text = f"{serial:5d}" if serial < 100000 else f"{serial:5X}"
             out.append(f"{line[:6]}{serial_text}{line[11:30]}"
                        f"{x:8.3f}{y:8.3f}{z:8.3f}{line[54:]}")

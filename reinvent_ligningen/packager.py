@@ -1,4 +1,8 @@
-"""Pack successfully minimized lignins into one PDB/PSF system."""
+"""Pack successfully minimized lignins into one PDB/PSF system.
+
+Molecules are placed by rigid random insertion (reinvent_ligningen.fast_pack),
+then their PSFs are merged in the same order with one segment per molecule.
+"""
 
 import argparse
 import csv
@@ -8,7 +12,8 @@ import sys
 import numpy as np
 import parmed as pmd
 
-from .preparation import cli_call, executable_path, existing_file, new_output, run_process
+from .fast_pack import pack_pdb_files
+from .preparation import cli_call, existing_file, new_output
 
 
 PSF_SECTIONS = (
@@ -18,6 +23,29 @@ PSF_SECTIONS = (
     ("!NIMPHI", 4),
     ("!NCRTERM", 8),
 )
+
+
+_BASE36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def segment_names(count):
+    """One segment ID per molecule that fits the 4-character PDB segment field.
+
+    Up to 999 molecules: L1 ... L999. Larger systems use three base-36 digits
+    for every molecule (L001 ... LZZZ), so the names never collide.
+    """
+    if count <= 999:
+        return [f"L{number}" for number in range(1, count + 1)]
+    if count > 36 ** 3 - 1:
+        raise ValueError(f"Too many molecules ({count}) for 4-character segment IDs")
+    names = []
+    for number in range(1, count + 1):
+        digits = ""
+        for _ in range(3):
+            number, remainder = divmod(number, 36)
+            digits = _BASE36[remainder] + digits
+        names.append("L" + digits)
+    return names
 
 
 def read_sources(source_dir):
@@ -48,19 +76,6 @@ def pdb_atoms(path):
         for line in lines
     ])
     return lines, coordinates
-
-
-def automatic_box(pdb_files, padding, packing_fraction):
-    """Estimate a loose cubic Packmol box from molecular bounding boxes."""
-    volumes = []
-    largest_dimension = 0.0
-    for pdb in pdb_files:
-        _, coordinates = pdb_atoms(pdb)
-        size = np.maximum(coordinates.max(axis=0) - coordinates.min(axis=0), 5.0)
-        volumes.append(float(np.prod(size)))
-        largest_dimension = max(largest_dimension, float(size.max()))
-    occupied_box = (sum(volumes) / packing_fraction) ** (1 / 3)
-    return max(occupied_box, largest_dimension) + 2 * padding
 
 
 def read_psf(path):
@@ -94,16 +109,14 @@ def read_psf(path):
 
 def write_combined_psf(psf_files, output):
     """Merge PSFs while assigning one unique segment to each molecule."""
+    psf_files = list(psf_files)
     combined_atoms = []
     combined_sections = {label: [] for label, _ in PSF_SECTIONS}
     atom_types = []
     atom_offset = 0
 
-    for molecule_number, psf in enumerate(psf_files, 1):
+    for psf, segment in zip(psf_files, segment_names(len(psf_files))):
         atoms, sections = read_psf(psf)
-        segment = f"L{molecule_number}"
-        if len(segment) > 8:
-            raise ValueError("Too many molecules for eight-character PSF segment IDs")
         for atom in atoms:
             atom += ["0"] * (9 - len(atom))
             atom_types.append(atom[5])
@@ -147,22 +160,24 @@ def write_combined_psf(psf_files, output):
 
 
 def normalize_packed_pdb(path, atom_counts):
-    """Give packed atoms sequential IDs and segments matching the combined PSF."""
+    """Give packed atoms sequential IDs and segments matching the combined PSF.
+
+    Serial numbers above 99,999 are written in hexadecimal, which VMD and
+    ParmEd read.
+    """
     atoms, _ = pdb_atoms(path)
     if len(atoms) != sum(atom_counts):
         raise RuntimeError(
-            f"Packmol atom count differs: expected {sum(atom_counts)}, found {len(atoms)}"
+            f"Packed atom count differs: expected {sum(atom_counts)}, found {len(atoms)}"
         )
-    if len(atoms) > 99999:
-        raise ValueError("Packed PDB exceeds the 99,999-atom PDB limit")
     output = []
     offset = 0
-    for molecule_number, atom_count in enumerate(atom_counts, 1):
-        segment = f"L{molecule_number}"
+    for segment, atom_count in zip(segment_names(len(atom_counts)), atom_counts):
         for line in atoms[offset:offset + atom_count]:
             atom_id = len(output) + 1
+            serial = f"{atom_id:5d}" if atom_id < 100000 else f"{atom_id:5X}"
             line = line.ljust(80)
-            output.append(line[:6] + f"{atom_id:5d}" + line[11:72]
+            output.append(line[:6] + serial + line[11:72]
                           + f"{segment:<4}" + line[76:])
         offset += atom_count
     Path(path).write_text("\n".join(output) + "\nEND\n")
@@ -170,8 +185,11 @@ def normalize_packed_pdb(path, atom_counts):
 
 def package_lignins(source_dir, output_dir=None, *, padding=10.0,
                     packing_fraction=0.30, tolerance=2.0, seed=42,
-                    packmol=None):
-    """Pack the minimized lignins that converted successfully and merge their PSFs."""
+                    max_attempts=10_000):
+    """Pack the minimized lignins that converted successfully and merge their PSFs.
+
+    The box and placement rules are those of reinvent_ligningen.fast_pack.
+    """
     if padding <= 0 or tolerance <= 0 or not 0 < packing_fraction <= 1:
         raise ValueError("padding, tolerance, and packing fraction must be positive")
     source_dir, sources = read_sources(source_dir)
@@ -181,34 +199,18 @@ def package_lignins(source_dir, output_dir=None, *, padding=10.0,
     if output_dir == source_dir or source_dir in output_dir.parents:
         raise ValueError("Package output must be outside the conversion output directory")
     work = new_output(output_dir)
-    packmol_exec = executable_path(packmol, "PACKMOL_EXECUTABLE", ("packmol",))
 
     pdb_files = [pdb for _, _, pdb in sources]
     psf_files = [psf for _, psf, _ in sources]
     atom_counts = [len(pdb_atoms(pdb)[0]) for pdb in pdb_files]
-    box = automatic_box(pdb_files, padding, packing_fraction)
     packed_pdb = work / "packed_lignin.pdb"
     packed_psf = work / "packed_lignin.psf"
 
-    structures = "\n".join(
-        f"""structure {pdb}
-  number 1
-  inside box {padding:.3f} {padding:.3f} {padding:.3f} {box-padding:.3f} {box-padding:.3f} {box-padding:.3f}
-end structure
-""" for pdb in pdb_files
-    )
-    packmol_input = f"""tolerance {tolerance}
-filetype pdb
-output {packed_pdb}
-seed {seed}
-
-{structures}"""
-    (work / "packmol.inp").write_text(packmol_input)
-    with (work / "packmol.inp").open() as input_handle:
-        run_process([packmol_exec], work, "packmol.log", 3600,
-                    stdin=input_handle, marker="Success!")
-
+    box = pack_pdb_files(pdb_files, packed_pdb, padding=padding,
+                         packing_fraction=packing_fraction, tolerance=tolerance,
+                         seed=seed, max_attempts=max_attempts)["box"]
     normalize_packed_pdb(packed_pdb, atom_counts)
+
     atom_count, expected_types = write_combined_psf(psf_files, packed_psf)
     combined_psf = pmd.load_file(str(packed_psf))
     combined_pdb = pmd.load_file(str(packed_pdb))
@@ -218,6 +220,7 @@ seed {seed}
     if actual_types != expected_types:
         raise RuntimeError("Combined PSF changed one or more atom types")
 
+    segments = segment_names(len(sources))
     fields = ["combined_index", "molecule", "source_row", "SMILES",
               "segment", "atoms", "source_psf", "source_pdb"]
     with (work / "segments.csv").open("w", newline="") as handle:
@@ -229,7 +232,7 @@ seed {seed}
                 "molecule": row["molecule"],
                 "source_row": row["source_row"],
                 "SMILES": row["SMILES"],
-                "segment": f"L{index}",
+                "segment": segments[index - 1],
                 "atoms": atoms,
                 "source_psf": psf,
                 "source_pdb": pdb,
@@ -253,7 +256,8 @@ def main(argv=None):
     parser.add_argument("--packing-fraction", type=float, default=0.30)
     parser.add_argument("--tolerance", type=float, default=2.0)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--packmol", help="Packmol executable, or PACKMOL_EXECUTABLE")
+    parser.add_argument("--max-attempts", type=int, default=10_000,
+                        help="Placement tries per molecule")
     return cli_call(parser, package_lignins, vars(parser.parse_args(argv)))
 
 
