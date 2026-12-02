@@ -129,7 +129,7 @@ def _convert_one(task):
 
 def convert_batch(input_path, output_dir, *, limit=None, vmd=None,
                 plugin_dir=None, minimize=True, cores=1,
-                n_steps=(1000, 4000, 5000), namd=None, workers=1):
+                n_steps=(10000,), namd=None, workers=1):
     """Build one LigninBuilder PSF/PDB pair for every input row.
 
     cores is the number of NAMD threads per molecule; a single lignin molecule
@@ -216,7 +216,8 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=1,
                         help="Molecules built in parallel (default 1)")
     parser.add_argument("--minimization-steps", dest="n_steps", type=int,
-                        nargs="+", default=(1000, 4000, 5000))
+                        nargs="+", default=(10000,),
+                        help="NAMD minimization steps (default: 10000)")
     parser.add_argument("--no-minimize", dest="minimize", action="store_false")
     args = vars(parser.parse_args(argv))
     args["input_path"] = args.pop("input")

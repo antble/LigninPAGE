@@ -193,7 +193,7 @@ def resolve_ring_penetrations(psf, pdb, work, parameters, namd_exec, *, cores=1,
             "long_bonds_first_pass": int(passes_run[0][1]) if passes_run else 0}
 
 
-def minimize_lignin(psf, pdb, output_dir, *, n_steps=(1000, 4000, 5000), cores=1,
+def minimize_lignin(psf, pdb, output_dir, *, n_steps=(10000,), cores=1,
                     namd=None, vmd=None, ring_passes=RING_PASSES):
     """Minimize a PSF/PDB pair in vacuum and write lignin_min.psf/pdb.
 
@@ -302,8 +302,8 @@ def main(argv=None):
     parser.add_argument("--pdb", required=True)
     parser.add_argument("--output", dest="output_dir", required=True)
     parser.add_argument("--steps", dest="n_steps", type=int, nargs="+",
-                        default=(1000, 4000, 5000),
-                        help="Sequential minimization stages (default: 1000 4000 5000)")
+                        default=(10000,),
+                        help="NAMD minimization steps (default: 10000)")
     parser.add_argument("--ring-passes", type=int, default=RING_PASSES,
                         help="Maximum LigninBuilder ring-penetration passes "
                              f"(default: {RING_PASSES}; 0 skips them)")

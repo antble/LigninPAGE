@@ -32,7 +32,7 @@ def tcl_quote(value):
 
 
 def build_structure(mol, work_dir, *, vmd=None, plugin_dir=None, timeout=3600,
-                    minimize=True, cores=1, n_steps=(1000, 4000, 5000),
+                    minimize=True, cores=1, n_steps=(10000,),
                     namd=None):
     """Run the combined LigninBuilder-equivalent preparation sequence."""
     from .topology import _generate_psfgen_tcl_from_smiles
