@@ -1,9 +1,12 @@
-name: reinventlignin
+name: ligninpage
 channels:
   - conda-forge
   - nodefaults
 dependencies:
   - python=3.11
   - pip
+  - packmol
+  - ipykernel
+  - jupyterlab
   - pip:
       - -e .[topology,docs]
