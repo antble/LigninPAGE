@@ -1,6 +1,6 @@
 """Pack successfully minimized lignins into one PDB/PSF system.
 
-Molecules are placed by rigid random insertion (reinvent_ligningen.fast_pack),
+Molecules are placed by rigid random insertion (ligninpage.fast_pack),
 then their PSFs are merged in the same order with one segment per molecule.
 """
 
@@ -188,7 +188,7 @@ def package_lignins(source_dir, output_dir=None, *, padding=10.0,
                     max_attempts=10_000):
     """Pack the minimized lignins that converted successfully and merge their PSFs.
 
-    The box and placement rules are those of reinvent_ligningen.fast_pack.
+    The box and placement rules are those of ligninpage.fast_pack.
     """
     if padding <= 0 or tolerance <= 0 or not 0 < packing_fraction <= 1:
         raise ValueError("padding, tolerance, and packing fraction must be positive")

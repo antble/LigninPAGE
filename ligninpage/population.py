@@ -1,7 +1,7 @@
 """Extract auditable population properties from sampled lignin SMILES.
 
 Example (from the repository root):
-    python -m reinvent_ligningen.population \
+    python -m ligninpage.population \
         --population Miscanthus=Miscanthus_sample_1000.csv --output population_properties
 
 Repeated generated molecules are retained. No molecules are generated, selected
@@ -28,7 +28,7 @@ from reinvent_plugins.components import comp_lignin_population as population_com
 from reinvent_plugins.components.comp_lignin_population import (
     LINKAGES, LigninPopulationTarget, Parameters,
 )
-from reinvent_ligningen import branching as branching_module, monomers
+from ligninpage import branching as branching_module, monomers
 
 FEEDSTOCKS = ("Beech", "Birch", "Wheatstraw", "Miscanthus", "Pine", "Poplar", "Spruce")
 PROPERTIES = (

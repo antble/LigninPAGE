@@ -100,8 +100,8 @@ correctly:
 
 .. code-block:: console
 
-   $ conda activate reinventlignin
-   $ reinvent-lignin -l tl.log configs/transfer_learning.toml
+   $ conda activate ligninpage
+   $ lignin-generate -l tl.log configs/transfer_learning.toml
 
 The default run writes:
 

@@ -1,9 +1,15 @@
-"""Sphinx configuration for the reinvent-lignin documentation."""
+"""Sphinx configuration for the LigninPAGE documentation."""
 
 import importlib.util
+import sys
+from pathlib import Path
+
+# Import the package from this checkout, so autodoc works even when Sphinx
+# runs in an environment where LigninPAGE is not installed.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
-project = "reinvent-lignin"
+project = "LigninPAGE"
 copyright = "2026"
 release = "4.7.15"
 
@@ -28,4 +34,4 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 html_theme = "sphinx_rtd_theme" if have_rtd_theme else "alabaster"
 html_static_path = ["_static"]
-html_title = "reinvent-lignin documentation"
+html_title = "LigninPAGE documentation"

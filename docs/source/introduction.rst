@@ -4,15 +4,35 @@ Introduction
 Purpose
 -------
 
-``reinvent-lignin`` provides one workflow for generating lignin SMILES and
-preparing selected molecules for molecular dynamics. It retains the standard
-REINVENT4 recurrent SMILES model and adds a batch-aware lignin scoring
-component. The ``reinvent_ligningen`` package then converts generated SMILES into
-CHARMM PSF/PDB structures using the LigninBuilder topology templates.
+**LigninPAGE** (Lignin Population-Aware Generative Ensembles) provides one
+workflow for generating lignin SMILES and preparing selected molecules for
+molecular dynamics. It retains the standard REINVENT4 recurrent SMILES model
+(Loeffler et al., *J. Cheminform.* 2024, 16, 20;
+https://doi.org/10.1186/s13321-024-00812-5) and adds a batch-aware lignin
+scoring component.
 
-The stages are deliberately separated:
+For the 3D conversion, we developed an automated workflow, the ``ligninpage``
+Python package, that turns generated SMILES into MD-ready molecular systems.
+For each SMILES, it checks that the molecule is a connected lignin (N
+recognized S/G/H units joined by exactly N−1 recognized linkages), records the
+canonical SMILES and monomer composition, and maps the monomer units,
+interunit linkages, and end groups to the residue and patch definitions of
+the CHARMM lignin force field (Vermaas et al., *Green Chem.* 2019, 21,
+109–122; https://doi.org/10.1039/C8GC03209B). Topologies and initial
+coordinates are then built and missing force-field terms identified with the
+procedures of LigninBuilder (Vermaas et al., *ACS Sustainable Chem. Eng.*
+2019, 7, 3443–3453; https://doi.org/10.1021/acssuschemeng.8b05665). On top of
+these, the workflow adds direct processing of generated SMILES, automated
+per-molecule construction and minimization, a record of successful and failed
+conversions, and packing and solvation of the minimized molecules into one
+simulation box.
+
+The workflow has two deliberately separated stages: (a) generation and (b)
+MD-ready assembly.
 
 .. code-block:: text
+
+   (a) Generation
 
    lignin SMILES dataset
           |
@@ -22,27 +42,29 @@ The stages are deliberately separated:
                                       v
                                   SMILES CSV
                                       |
+   (b) MD-ready assembly              |
                                       v
    topology + coordinates --> vacuum minimization --> packing --> solvation
 
-Transfer learning, sampling, and reinforcement learning operate on molecular
-graphs represented as SMILES. Three-dimensional conversion is performed only
-after a population has been selected. This boundary matters because failed
+In stage (a), transfer learning, sampling, and reinforcement learning operate
+on molecular graphs represented as SMILES. Stage (b), the three-dimensional
+conversion, is performed only after a population has been selected. This boundary matters because failed
 conversions or selective filtering can change the S/G/H and linkage
 distribution of an RL-generated population.
 
 Names used by the project
 -------------------------
 
-The following similar names refer to different things:
+LigninPAGE is the project name. The Python package is ``ligninpage``
+(``import ligninpage``), and every command starts with ``lignin-``:
 
-``reinvent-lignin``
-   The command that runs transfer learning, sampling, or reinforcement
-   learning from a TOML configuration.
+\(a) ``lignin-generate``
+   Runs transfer learning, sampling, or reinforcement learning from a TOML
+   configuration. It is the REINVENT runner, so the upstream ``reinvent``
+   command does the same.
 
-``reinvent_ligningen``
-   The Python package containing conversion, minimization, packaging, and
-   solvation utilities.
+\(b) ``lignin-to-3d``, ``lignin-minimize``, ``lignin-package``, ``lignin-pack-fast``, ``lignin-solvate``
+   Build, minimize, pack, and solvate structures (see :doc:`md_ready_assembly`).
 
 Installation
 ------------
@@ -52,7 +74,7 @@ Run the following commands from the repository root:
 .. code-block:: console
 
    $ conda env create -f environment.yml
-   $ conda activate reinventlignin
+   $ conda activate ligninpage
 
 Install the project using ``pyproject.toml``:
 
@@ -65,7 +87,7 @@ ParmEd. Verify the installed commands with:
 
 .. code-block:: console
 
-   $ reinvent-lignin --help
+   $ lignin-generate --help
    $ lignin-to-3d --help
    $ lignin-minimize --help
    $ lignin-package --help
@@ -83,13 +105,9 @@ The example scripts use these environment variables:
 
 .. code-block:: console
 
-   $ export VMD_EXECUTABLE=/Applications/VMD2b1.app/Contents/MacOS/startup.command
+   $ export VMD_EXECUTABLE=/path/to/vmd
    $ export NAMD_EXECUTABLE=/path/to/namd3
    $ export PACKMOL_EXECUTABLE=/path/to/packmol   # only for lignin-solvate
-
-Model files and research datasets are not bundled. Supply a compatible
-standard REINVENT checkpoint and a lignin training set before running the
-generation stages.
 
 Quick start
 -----------
@@ -98,13 +116,12 @@ The generation sequence is:
 
 .. code-block:: console
 
-   $ reinvent-lignin -l tl.log configs/transfer_learning.toml
-   $ reinvent-lignin -l sampling.log configs/sampling.toml
-   $ reinvent-lignin -l rl.log configs/lignin_population_rl.toml
+   $ lignin-generate -l tl.log configs/transfer_learning.toml
+   $ lignin-generate -l sampling.log configs/sampling.toml
+   $ lignin-generate -l rl.log path/to/rl_config.toml
 
-Each TOML file must point to the intended input model and dataset. Continue
-with the MD preparation sequence using a generated CSV containing a ``SMILES``
-column:
+Before running, set the model and data paths in each TOML file. Then build
+3D structures from a generated CSV that has a ``SMILES`` column:
 
 .. code-block:: console
 
@@ -113,32 +130,6 @@ column:
 
 The complete executable example is the notebook
 ``examples/lignin_workflow.ipynb``, which uses the included Miscanthus CSV.
-
-Build the documentation
------------------------
-
-Build the HTML pages from the repository root with:
-
-.. code-block:: console
-
-   $ python -m sphinx -W --keep-going -b html docs/source docs/build/html
-
-Install ``sphinx-rtd-theme`` to render with the Read the Docs theme. The
-configuration falls back to Alabaster when that optional theme is unavailable.
-The generated landing page is ``docs/build/html/index.html``.
-
-Scientific scope
-----------------
-
-The H/G/S classifier is a graph-based operational definition based on methoxy
-substitution around oxygen-substituted aromatic rings. Linkage counts are
-SMARTS-based. These descriptors support consistent generation and scoring,
-but they do not replace experimental lignin characterization.
-
-The structure builder supports only chemistry represented by the retained
-LigninBuilder residues, linkage patches, and endcaps. Missing CHARMM terms are
-filled from approximate analogues and must be reviewed before production MD.
-Generated solvated systems still require equilibration and validation.
 
 Continue with :doc:`transfer_learning`, :doc:`sampling`,
 :doc:`reinforcement_learning`, and :doc:`md_ready_assembly`.

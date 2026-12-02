@@ -2,8 +2,10 @@ Lignin reinforcement learning
 ==============================
 
 The staged reinforcement-learning workflow optimizes sampled populations
-toward specified lignin descriptors. The example configuration is
-``configs/lignin_population_rl.toml``.
+toward specified lignin descriptors. Each run is defined by one TOML file.
+Configurations for several feedstocks (beech, birch, miscanthus, pine, poplar,
+and wheat straw) are in ``configs/biomass-toml/``; copy the closest one and
+adapt it.
 
 Model roles
 -----------
@@ -16,13 +18,13 @@ The configuration uses two checkpoints:
 ``agent_file``
    The trainable model, normally the output of lignin transfer learning.
 
-The default paths are:
+Set both paths in the ``[parameters]`` section:
 
 .. code-block:: toml
 
    [parameters]
-   prior_file = "configs/priors/reinvent.prior"
-   agent_file = "TL_lignin_generator.model"
+   prior_file = "path/to/prior.model"
+   agent_file = "path/to/TL_lignin_generator.model"
 
 Both must use the standard REINVENT model type and compatible vocabularies.
 
@@ -34,7 +36,7 @@ according to whether they move the batch toward the configured targets. The
 same molecule may therefore receive different scores in different batches.
 Score caching is disabled for this component.
 
-The supplied TOML demonstrates targets for:
+Targets can be set for:
 
 * S, G, and H aromatic-unit fractions;
 * beta-O-4, beta-5, beta-beta, 5-5, 4-O-5, beta-1, and alpha-O-4 linkage
@@ -42,8 +44,9 @@ The supplied TOML demonstrates targets for:
 * number-average and weight-average molecular mass; and
 * branching index.
 
-The example values are placeholders. Replace them with values appropriate for
-the feedstock, fractionation, pretreatment, or model population being studied.
+Set the values for the feedstock, fractionation, pretreatment, or model
+population being studied. The feedstock configurations give the source of
+their target values in the file header.
 Targets must use the same operational definitions as the scoring component.
 
 The branching index is the fraction of monomers bonded to three or more
@@ -72,20 +75,21 @@ configured weights.
 Training controls
 -----------------
 
-Important settings include:
+Important settings include (example values are those used in the feedstock
+configurations):
 
 .. list-table::
    :header-rows: 1
    :widths: 28 18 54
 
    * - Setting
-     - Default
+     - Example
      - Meaning
    * - ``batch_size``
      - ``128``
      - Population measured and updated at each RL step.
    * - ``max_sequence_length``
-     - ``512``
+     - ``3000``
      - Maximum generated token count.
    * - ``learning_strategy.type``
      - ``dap``
@@ -97,11 +101,11 @@ Important settings include:
      - ``0.0001``
      - Agent learning rate.
    * - ``max_steps``
-     - ``500``
-     - Maximum updates in the example stage.
+     - ``1500``
+     - Maximum updates in a stage.
    * - ``chkpt_file``
-     - ``RL_lignin_population.model``
-     - Output agent checkpoint.
+     - ``RL_Poplar.model``
+     - Agent checkpoint written at the end of a stage.
 
 
 Run reinforcement learning
@@ -109,19 +113,24 @@ Run reinforcement learning
 
 .. code-block:: console
 
-   $ conda activate reinventlignin
-   $ reinvent-lignin -l rl.log configs/lignin_population_rl.toml
+   $ conda activate ligninpage
+   $ lignin-generate -l rl.log path/to/rl_config.toml
 
-The default run writes the agent checkpoint, CSV summaries with the
-``RL_lignin_population`` prefix, TensorBoard data under
-``tb_RL_lignin_population``, and the resolved JSON configuration.
+for example ``configs/biomass-toml/RL_poplar.toml``. The run writes the
+following files, named by settings in the configuration:
+
+* the agent checkpoint of each stage (``chkpt_file``);
+* one CSV summary per stage, ``<summary_csv_prefix>_<stage>.csv``
+  (the prefix defaults to ``summary``);
+* TensorBoard data in ``tb_logdir``, if set; and
+* the resolved configuration as JSON in ``json_out_config``, if set.
 
 Validation and sampling
 ------------------------
 
-Track validity, diversity, prior-to-agent likelihood drift, component scores,
-and the measured batch descriptors throughout training. Sample a final fixed 
-population from the saved RL agent using``configs/sampling.toml``. 
+Track validity, diversity, component scores, and the measured batch
+descriptors throughout training. Sample a final fixed population from the
+saved RL agent using ``configs/sampling.toml``.
 
 
 Continue with :doc:`md_ready_assembly` after choosing the library that will be

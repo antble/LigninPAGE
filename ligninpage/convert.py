@@ -89,7 +89,7 @@ def parse_molecule(smiles):
 def _convert_one(task):
     """Parse, check, build and minimize one input row; return its results row."""
     number, record, output_dir, options = task
-    name = f"molecule_{number:05d}"
+    name = f"molecule_{number}"
     work_dir = output_dir / name
     work_dir.mkdir()
     row = {

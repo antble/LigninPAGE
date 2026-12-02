@@ -16,12 +16,13 @@ default transfer-learning run:
    [parameters]
    model_file = "TL_lignin_generator.model"
 
-To inspect the reinforcement-learning result instead, use its checkpoint:
+To inspect the reinforcement-learning result instead, use the checkpoint
+written by the RL stage (its ``chkpt_file``):
 
 .. code-block:: toml
 
    [parameters]
-   model_file = "RL_lignin_population.model"
+   model_file = "path/to/RL_agent.model"
 
 Sampling configuration
 ----------------------
@@ -57,8 +58,8 @@ Run sampling
 
 .. code-block:: console
 
-   $ conda activate reinventlignin
-   $ reinvent-lignin -l sampling.log configs/sampling.toml
+   $ conda activate ligninpage
+   $ lignin-generate -l sampling.log configs/sampling.toml
 
 The default output is ``sampling.csv``. Keep the complete file used for an
 analysis so that the model checkpoint, random seed, likelihoods, and selected

@@ -14,7 +14,7 @@ The output keeps every PDB field except the coordinates and lists the
 molecules in the same order as ``sorted(directory.glob(pattern))``, so
 downstream steps that merge the PSFs in that order work unchanged.
 
-    from reinvent_ligningen.fast_pack import pack_lignins
+    from ligninpage.fast_pack import pack_lignins
     pack_lignins("combined_lignin", "packed_lignin.pdb")
 
     lignin-pack-fast combined_lignin -o packed_lignin.pdb

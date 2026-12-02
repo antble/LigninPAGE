@@ -1,6 +1,7 @@
 """Minimize an existing lignin PSF/PDB pair with NAMD.
 
 Minimization has three steps:
+
 1.  Ring-penetration removal, ported from LigninBuilder's ``minimizestructures``
     (Vermaas et al., ACS Sustainable Chem. Eng. 2019, 7, 3443-3453). The
     template-placed coordinates can thread a bond through an aromatic ring; an
