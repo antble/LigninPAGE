@@ -1,8 +1,13 @@
 [project]
-name = "reinvent-lignin"
+name = "LigninPAGE"
 description = "Lignin-focused molecular generation with REINVENT4"
-authors = [{name = "AstraZeneca"}]
-maintainers = [{name = "Hannes Löffler", email = "hannes.loeffler@gmail.com"}]
+authors = [
+  {name = "Anthony Val Camposano"},
+  {name = "Hampus Gummesson Svensson"},
+  {name = "Karl Löwenmark"},
+  {name = "Aleksandar Y. Mehandzhiyski"},
+  {name = "Igor Zozoulenko"},
+]
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -14,13 +19,12 @@ keywords = [
   "artificial intelligence",
   "molecules",
   "molecule generation",
-  "linker design",
   "generative ai",
   "chemistry",
-  "medicinal chemistry",
   "computational chemistry",
   "cheminformatics",
 ]
+
 classifiers = [
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: Apache Software License",
@@ -31,7 +35,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Scientific/Engineering :: Bio-Informatics",
   "Topic :: Scientific/Engineering :: Chemistry",
-  "Topic :: Scientific/Engineering :: Medical Science Apps.",
   "Typing :: Typed",
 ]
 
@@ -78,24 +81,25 @@ isim = [
 ]
 
 all = [
-    "reinvent-lignin[isim]",
+    "LigninPAGE[isim]",
 ]
 
 
 [project.scripts]
-lignin-to-3d = "reinvent_ligningen.convert:main"
-lignin-minimize = "reinvent_ligningen.minimize:main"
-lignin-package = "reinvent_ligningen.packager:main"
-lignin-pack-fast = "reinvent_ligningen.fast_pack:main"
-lignin-solvate = "reinvent_ligningen.solvate:main"
-reinvent-lignin = "reinvent.Reinvent:main_script"
+lignin-to-3d = "ligninpage.convert:main"
+lignin-minimize = "ligninpage.minimize:main"
+lignin-package = "ligninpage.packager:main"
+lignin-pack-fast = "ligninpage.fast_pack:main"
+lignin-solvate = "ligninpage.solvate:main"
+lignin-generate = "reinvent.Reinvent:main_script"
 reinvent = "reinvent.Reinvent:main_script"
 reinvent_datapre = "reinvent.datapipeline.preprocess:main_script"
 
 [project.urls]
-homepage = "https://github.com/MolecularAI"
-repository = "https://github.com/MolecularAI/REINVENT4,git"
-public-repository = "https://github.com/MolecularAI/REINVENT4,git"
+homepage = "https://github.com/antble/LigninPAGE"
+repository = "https://github.com/antble/LigninPAGE.git"
+documentation = "https://github.com/antble/LigninPAGE/tree/main/docs"
+upstream = "https://github.com/MolecularAI/REINVENT4"
 
 
 [tool.setuptools]
@@ -113,13 +117,13 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = [".", "configs"]
-include = ["reinvent*"]
+include = ["reinvent*", "ligninpage*"]
 namespaces = true
 
 
 [tool.setuptools.package-data]
 "*" = ["*.pkl.gz"]
-"reinvent_ligningen" = ["assets/monomerdimersmiles/*.smiles", "assets/toppar/*"]
+"ligninpage" = ["assets/monomerdimersmiles/*.smiles", "assets/toppar/*"]
 
 
 [tool.black]
