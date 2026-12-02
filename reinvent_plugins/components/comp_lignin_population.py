@@ -18,8 +18,8 @@ import logging
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Descriptors
-from reinvent_ligningen.branching import monomer_neighbors
-from reinvent_ligningen.monomers import classified_rings
+from ligninpage.branching import monomer_neighbors
+from ligninpage.monomers import classified_rings
 
 from .component_results import ComponentResults
 from .add_tag import add_tag

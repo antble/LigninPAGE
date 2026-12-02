@@ -9,7 +9,7 @@ from typing import List, Optional
 
 import numpy as np
 from rdkit import Chem
-from reinvent_ligningen.monomers import classified_rings
+from ligninpage.monomers import classified_rings
 
 from .add_tag import add_tag
 from .component_results import ComponentResults
