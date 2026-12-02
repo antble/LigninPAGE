@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from typing import List
 
 import numpy as np
+from rdkit import Chem
 from scipy.optimize import least_squares
 from scipy.stats import gamma
 
@@ -50,6 +51,15 @@ UNIT_BINS = (2, 3, 4, 5, 6, 7, 8, 10, 13, 17, 24)  # upper unit count of each bi
 
 
 MISCANTHUS_UNITS = 1240.0 / 196.0  # mean chain length UNIT_BINS was laid out for
+
+
+PHENOLIC_OH = Chem.MolFromSmarts("[OX2H1]-c")  # as ensemble_checks.py of the experiments repo
+
+
+def phenolic_oh(smiles: str) -> int:
+    """Number of free phenolic OH groups in a molecule; 0 for unparsable SMILES (scored as unknown anyway)."""
+    mol = Chem.MolFromSmiles(smiles) if smiles else None
+    return len(mol.GetSubstructMatches(PHENOLIC_OH)) if mol is not None else 0
 
 
 def scaled_bins(mn: float, unit_mass: float) -> tuple:
@@ -108,6 +118,12 @@ class Parameters(_population.Parameters):
     size_min_units: _population.FloatList = None  # the size target covers chains of at least this many units, default 2
     gain_scale: _population.FloatList = None  # multiplies the gains 1 / (2 * tolerance) of all four terms, default 1
     repeat_within_size: _population.FloatList = None  # 1: balance the repeat penalty inside each size bin; 0 (default): plain
+    # Higher-resolution terms (Paper 2, LOG.md §8.46). Both off by default.
+    target_phenolic_per_unit: _population.FloatList = None  # free phenolic OH per aromatic unit (31P NMR); None = off
+    phenolic_tolerance: _population.FloatList = None  # default 0.03 per unit
+    phenolic_weight: _population.FloatList = None  # default 1.0
+    composition_by_length: _population.FloatList = None  # upper unit counts of length bands, e.g. [8]: the composition
+    # target then holds in each band (4-8 and 9+ units) instead of only pooled; None = pooled only
 
 
 @add_tag("__component")
@@ -145,6 +161,14 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         # accumulated error contributes, divide integral_steps and multiply integral_limit by it.
         scale = float(self._first(params.gain_scale, 1.0))
         self.gains = {name: gain * scale for name, gain in self.gains.items()}
+        self.phenolic_target = self._first(params.target_phenolic_per_unit, None)
+        if self.phenolic_target is not None:
+            self.phenolic_target = float(self.phenolic_target)
+            self.phenolic_weight = float(self._first(params.phenolic_weight, 1.0))
+            self.gains["phenolic"] = scale / (2.0 * float(self._first(params.phenolic_tolerance, 0.03)))
+        # per endpoint the TOML value arrives as [8] or [[3, 8]]: flatten either form to the band edges
+        edges = params.composition_by_length
+        self.length_edges = np.sort(np.ravel(np.array(edges, dtype=float))) if edges is not None else None
         self.errors = {}  # error averaged over recent batches, per term
         self.accumulated = {}
         _population.logger.info(
@@ -153,7 +177,7 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
             list(self.bins), np.round(self.size_target, 4).tolist(), self.count_credit, self.integral_limit,
         )
 
-    def _weights(self, term: str, error: np.ndarray) -> np.ndarray:
+    def _weights(self, term: str, error: np.ndarray, gain: str = None) -> np.ndarray:
         """gain * (recent error + accumulated error) for one term; updates the memory."""
         if term not in self.errors:
             self.errors[term] = error.astype(float)
@@ -164,7 +188,7 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
             self.accumulated[term] + self.errors[term] / self.integral_steps,
             -self.integral_limit, self.integral_limit,
         )
-        return self.gains[term] * (self.errors[term] + self.accumulated[term])
+        return self.gains[gain or term] * (self.errors[term] + self.accumulated[term])
 
     def _bin(self, masses: np.ndarray) -> np.ndarray:
         units = np.maximum(np.rint(masses / self.unit_mass), 1.0)
@@ -181,7 +205,11 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         links = np.column_stack([metadata[f"{name}_count"] for name in self.linkage_names]).astype(float)
         mass = np.array([np.nan if w is None else w for w in metadata["mol_weight"]], dtype=float)
         branching = np.array([np.nan if b is None else b for b in metadata["branching_index"]], dtype=float)
-        scores, known, terms, misfit = self.score_features(hgs, links, mass, branching)
+        phenolic = None
+        if self.phenolic_target is not None:
+            phenolic = np.array([phenolic_oh(s) for s in smilies], dtype=float)
+            metadata["phenolic_oh"] = phenolic.tolist()
+        scores, known, terms, misfit = self.score_features(hgs, links, mass, branching, phenolic)
         if self.repeat_penalty < 1.0:
             # A chain that was produced before (earlier steps or earlier in this batch) is worth
             # less, so the agent spreads over more chains. Short chains are exempt: there are only
@@ -212,7 +240,7 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         metadata["reward_mode"] = ["curve"] * size
         return ComponentResults([scores], metadata=metadata)
 
-    def score_features(self, hgs, links, mass, branching):
+    def score_features(self, hgs, links, mass, branching, phenolic=None):
         """Scores from per-molecule counts (one row per molecule); updates the memory.
 
         Returns (scores, known molecules, the four terms, size misfit of recent batches).
@@ -225,13 +253,30 @@ class LigninCurveTarget(_population.LigninPopulationTarget):
         parts = []  # (term values, weight in the mean)
 
         # composition: error of the pooled fractions; credit by counts
-        pooled = hgs[known].sum(axis=0) / hgs[known].sum()
-        w = self._weights("composition", self.target - pooled)
-        if self.count_credit:
-            terms["composition"] = (hgs - np.outer(units, self.target)) @ w / units[known].mean()
+        if self.length_edges is None:
+            pooled = hgs[known].sum(axis=0) / hgs[known].sum()
+            w = self._weights("composition", self.target - pooled)
+            if self.count_credit:
+                terms["composition"] = (hgs - np.outer(units, self.target)) @ w / units[known].mean()
+            else:
+                terms["composition"] = (hgs / np.maximum(units, 1.0)[:, None] - self.target) @ w
         else:
-            terms["composition"] = (hgs / np.maximum(units, 1.0)[:, None] - self.target) @ w
+            # The same target in every length band: no sorting of units by chain length (neither
+            # mechanistic simulator produces strong sorting, LOG.md §8.40). Credit by counts within the band.
+            band = np.searchsorted(self.length_edges, units, side="left")
+            for b in np.unique(band[known]):
+                inside = known & (band == b)
+                pooled = hgs[inside].sum(axis=0) / hgs[inside].sum()
+                w = self._weights(f"composition_{b}", self.target - pooled, gain="composition")
+                terms["composition"][inside] = (hgs[inside] - np.outer(units[inside], self.target)) @ w / units[inside].mean()
         parts.append(("composition", self.composition_weight))
+
+        if phenolic is not None and self.phenolic_target is not None:
+            # free phenolic OH per aromatic unit, pooled; a molecule is credited by its own excess or deficit
+            pooled = phenolic[known].sum() / units[known].sum()
+            w = self._weights("phenolic", np.array([self.phenolic_target - pooled]))
+            terms["phenolic"] = np.where(known, (phenolic - self.phenolic_target * units) * w[0] / units[known].mean(), 0.0)
+            parts.append(("phenolic", self.phenolic_weight))
 
         if self.use_linkage_target:
             totals = links.sum(axis=1)
