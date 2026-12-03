@@ -4,28 +4,24 @@ Introduction
 Purpose
 -------
 
-**LigninPAGE** (Lignin Population-Aware Generative Ensembles) provides one
-workflow for generating lignin SMILES and preparing selected molecules for
-molecular dynamics. It retains the standard REINVENT4 recurrent SMILES model
-(Loeffler et al., *J. Cheminform.* 2024, 16, 20;
-https://doi.org/10.1186/s13321-024-00812-5) and adds a batch-aware lignin
-scoring component.
+**LigninPAGE** (Lignin Population-Aware Generative Ensembles) generates lignin
+SMILES and prepares them for molecular dynamics. Generation uses the REINVENT4
+recurrent SMILES model (Loeffler et al., *J. Cheminform.* 2024, 16, 20;
+https://doi.org/10.1186/s13321-024-00812-5) with a new scoring component that
+steers a whole batch of molecules toward target lignin statistics.
 
 For the 3D conversion, we developed an automated workflow, the ``ligninpage``
-Python package, that turns generated SMILES into MD-ready molecular systems.
-For each SMILES, it checks that the molecule is a connected lignin (N
-recognized S/G/H units joined by exactly N−1 recognized linkages), records the
-canonical SMILES and monomer composition, and maps the monomer units,
-interunit linkages, and end groups to the residue and patch definitions of
-the CHARMM lignin force field (Vermaas et al., *Green Chem.* 2019, 21,
-109–122; https://doi.org/10.1039/C8GC03209B). Topologies and initial
-coordinates are then built and missing force-field terms identified with the
+Python package, that turns generated SMILES into MD-ready systems. For each
+SMILES, it checks that the molecule is a connected lignin (N S/G/H units
+joined by N−1 linkages), records the canonical SMILES and monomer
+composition, and maps the units, linkages, and end groups to the residues and
+patches of the CHARMM lignin force field (Vermaas et al., *Green Chem.* 2019,
+21, 109–122; https://doi.org/10.1039/C8GC03209B). Topologies, initial
+coordinates, and missing force-field terms are then built with the
 procedures of LigninBuilder (Vermaas et al., *ACS Sustainable Chem. Eng.*
-2019, 7, 3443–3453; https://doi.org/10.1021/acssuschemeng.8b05665). On top of
-these, the workflow adds direct processing of generated SMILES, automated
-per-molecule construction and minimization, a record of successful and failed
-conversions, and packing and solvation of the minimized molecules into one
-simulation box.
+2019, 7, 3443–3453; https://doi.org/10.1021/acssuschemeng.8b05665). The
+workflow then minimizes each molecule, records which conversions succeeded,
+and packs and solvates the molecules into one simulation box.
 
 The workflow has two stages: (a) generation and (b) MD-ready assembly.
 
@@ -45,11 +41,6 @@ The workflow has two stages: (a) generation and (b) MD-ready assembly.
                                       v
    topology + coordinates --> vacuum minimization --> packing --> solvation
 
-Stage (a) works only with SMILES. Stage (b) builds 3D structures from a
-selected population. Molecules that fail conversion are left out, which can
-change the S/G/H and linkage distribution of the population, so compare the
-converted set with the generated one.
-
 Package and commands
 --------------------
 
@@ -58,8 +49,7 @@ command starts with ``lignin-``:
 
 \(a) ``lignin-generate``
    Runs transfer learning, sampling, or reinforcement learning from a TOML
-   configuration. It is the REINVENT runner, so the upstream ``reinvent``
-   command does the same.
+   file.
 
 \(b) ``lignin-to-3d``, ``lignin-minimize``, ``lignin-package``, ``lignin-pack-fast``, ``lignin-solvate``
    Build, minimize, pack, and solvate structures (see :doc:`md_ready_assembly`).
@@ -67,50 +57,38 @@ command starts with ``lignin-``:
 Installation
 ------------
 
-Run the following commands from the repository root:
+From the repository root:
 
 .. code-block:: console
 
    $ conda env create -f environment.yml
    $ conda activate ligninpage
 
-Install the project using ``pyproject.toml``:
-
-.. code-block:: console
-
-   $ python -m pip install .
-
-The environment installs the project with its ``topology`` extra, including
-ParmEd. Verify the installed commands with:
+This installs LigninPAGE and its Python dependencies. Check the commands with:
 
 .. code-block:: console
 
    $ lignin-generate --help
    $ lignin-to-3d --help
-   $ lignin-minimize --help
-   $ lignin-package --help
-   $ lignin-solvate --help
 
-The MD preparation stages also require external programs:
+Building structures also uses three external programs:
 
-* VMD with the LigninBuilder Tcl plugin for template coordinates and PSF
-  generation
-* NAMD for vacuum minimization
-* Packmol only for ``lignin-solvate``, which places a fixed number of water
-  molecules; packing the lignins needs no external program
+* VMD with the LigninBuilder plugin, to build topology and coordinates;
+* NAMD, to minimize the structures; and
+* Packmol, for ``lignin-solvate`` only.
 
-The example scripts use these environment variables:
+Tell LigninPAGE where they are:
 
 .. code-block:: console
 
    $ export VMD_EXECUTABLE=/path/to/vmd
    $ export NAMD_EXECUTABLE=/path/to/namd3
-   $ export PACKMOL_EXECUTABLE=/path/to/packmol   # only for lignin-solvate
+   $ export PACKMOL_EXECUTABLE=/path/to/packmol
 
 Quick start
 -----------
 
-The generation sequence is:
+Set the model and data paths in each TOML file, then generate lignins:
 
 .. code-block:: console
 
@@ -118,16 +96,13 @@ The generation sequence is:
    $ lignin-generate -l sampling.log configs/sampling.toml
    $ lignin-generate -l rl.log path/to/rl_config.toml
 
-Before running, set the model and data paths in each TOML file. Then build
-3D structures from a generated CSV that has a ``SMILES`` column:
+Build 3D structures from a CSV with a ``SMILES`` column and pack them into
+one box:
 
 .. code-block:: console
 
    $ lignin-to-3d --input sampling.csv --output structures
    $ lignin-package --input structures --output structures_packed
 
-The complete executable example is the notebook
-``examples/lignin_workflow.ipynb``, which uses the included Miscanthus CSV.
-
-Continue with :doc:`transfer_learning`, :doc:`sampling`,
-:doc:`reinforcement_learning`, and :doc:`md_ready_assembly`.
+A complete example is the notebook ``examples/lignin_workflow.ipynb``, which
+uses the included Miscanthus CSV.

@@ -1,10 +1,9 @@
 API reference
 =============
 
-This page documents the Python interface of the lignin-specific code: the
-``ligninpage`` package, which turns SMILES into minimized and packed
-CHARMM structures, and the lignin scoring components used during
-reinforcement learning. The REINVENT core is documented upstream.
+This page lists the functions of the ``ligninpage`` package, which builds,
+minimizes, and packs lignin structures, and the lignin scoring components
+used in reinforcement learning.
 
 Command-line tools
 ------------------

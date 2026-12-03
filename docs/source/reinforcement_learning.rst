@@ -1,24 +1,20 @@
 Lignin reinforcement learning
-==============================
+=============================
 
-The staged reinforcement-learning workflow optimizes sampled populations
-toward specified lignin descriptors. Each run is defined by one TOML file.
-Configurations for several feedstocks (beech, birch, miscanthus, pine, poplar,
-and wheat straw) are in ``configs/biomass-toml/``; copy the closest one and
-adapt it.
+Reinforcement learning (RL) trains the model so that each sampled batch
+matches target lignin statistics, such as the S/G/H ratio, linkage
+fractions, and molecular mass. Each run is set up in one TOML file. Files
+for beech, birch, miscanthus, pine, poplar, and wheat straw are in
+``configs/biomass-toml/``; copy the closest one and change the targets.
 
-Model roles
------------
-
-The configuration uses two checkpoints:
+Models
+------
 
 ``prior_file``
-   A fixed standard REINVENT prior used as the reference distribution.
+   The reference model. It stays fixed.
 
 ``agent_file``
-   The trainable model, normally the output of lignin transfer learning.
-
-Set both paths in the ``[parameters]`` section:
+   The model being trained, usually the transfer-learning model.
 
 .. code-block:: toml
 
@@ -26,40 +22,30 @@ Set both paths in the ``[parameters]`` section:
    prior_file = "path/to/prior.model"
    agent_file = "path/to/TL_lignin_generator.model"
 
-Both must use the standard REINVENT model type and compatible vocabularies.
+Both models must share the same vocabulary.
 
 Population targets
 ------------------
 
-``LigninPopulationTarget`` measures each sampled batch and rewards molecules
-according to whether they move the batch toward the configured targets. The
-same molecule may therefore receive different scores in different batches.
-Score caching is disabled for this component.
+The ``LigninPopulationTarget`` component measures each sampled batch and
+rewards molecules that move the batch toward the targets. Targets can be set
+for:
 
-Targets can be set for:
-
-* S, G, and H aromatic-unit fractions;
+* S, G, and H unit fractions;
 * beta-O-4, beta-5, beta-beta, 5-5, 4-O-5, beta-1, and alpha-O-4 linkage
   fractions;
 * number-average and weight-average molecular mass; and
 * branching index.
 
-Set the values for the feedstock, fractionation, pretreatment, or model
-population being studied. The feedstock configurations give the source of
-their target values in the file header.
-Targets must use the same operational definitions as the scoring component.
+The header of each feedstock file gives the source of its target values.
 
 The branching index is the fraction of monomers bonded to three or more
-other monomers, the same definition as in LigninGraphs. The scorer rebuilds
-the monomer graph from the SMILES: each aromatic ring and its side chain is
-one monomer, and two monomers are connected when a carbon bond or an ether
-oxygen joins them. Beta-1 acceptor units are included, also in the
-dearomatized form that LigninGraphs produces. The batch value is the mean
-over molecules. Monomers that the scorer does not recognize in the SMILES
-are left out of the graph.
+other monomers, as in LigninGraphs. Each aromatic ring with its side chain
+is one monomer, and two monomers are connected when a carbon bond or an
+ether oxygen joins them. The batch value is the mean over molecules.
 
-The H/G/S composition contribution is based on the difference between target
-and batch fractions. For molecule ``i``:
+For S/G/H composition, a molecule ``i`` is scored by how well it fills the
+gap between the target and the current batch:
 
 .. code-block:: text
 
@@ -67,16 +53,13 @@ and batch fractions. For molecule ``i``:
    contribution_i = dot(molecule_fraction_i, deficit)
    score_i = clip(0.5 + contribution_i / (2 * tolerance), 0, 1)
 
-Linkage composition uses the same directional idea. Molecular-mass and
-branching terms reward structures that move their batch statistics toward the
-corresponding targets. Enabled contributions are combined using their
-configured weights.
+Linkages, molecular mass, and branching are scored the same way, and the
+terms are combined with their weights.
 
-Training controls
------------------
+Main settings
+-------------
 
-Important settings include (example values are those used in the feedstock
-configurations):
+The values below are those used in the feedstock files.
 
 .. list-table::
    :header-rows: 1
@@ -87,51 +70,42 @@ configurations):
      - Meaning
    * - ``batch_size``
      - ``128``
-     - Population measured and updated at each RL step.
+     - Molecules sampled and scored at each step.
    * - ``max_sequence_length``
      - ``3000``
-     - Maximum generated token count.
+     - Longest SMILES (in tokens) the model can write.
    * - ``learning_strategy.type``
      - ``dap``
-     - Difference between augmented and agent likelihood training strategy.
+     - RL update rule.
    * - ``sigma``
      - ``128``
-     - Strength of the score contribution to augmented likelihood.
+     - Weight of the score in the update.
    * - ``rate``
      - ``0.0001``
-     - Agent learning rate.
+     - Learning rate.
    * - ``max_steps``
      - ``1500``
-     - Maximum updates in a stage.
+     - Maximum number of steps in a stage.
    * - ``chkpt_file``
      - ``RL_Poplar.model``
-     - Agent checkpoint written at the end of a stage.
+     - Trained agent saved at the end of a stage.
 
-
-Run reinforcement learning
---------------------------
+Run
+---
 
 .. code-block:: console
 
    $ conda activate ligninpage
-   $ lignin-generate -l rl.log path/to/rl_config.toml
+   $ lignin-generate -l rl.log configs/biomass-toml/RL_poplar.toml
 
-for example ``configs/biomass-toml/RL_poplar.toml``. The run writes the
-following files, named by settings in the configuration:
+The run writes:
 
-* the agent checkpoint of each stage (``chkpt_file``);
-* one CSV summary per stage, ``<summary_csv_prefix>_<stage>.csv``
-  (the prefix defaults to ``summary``);
-* TensorBoard data in ``tb_logdir``, if set; and
-* the resolved configuration as JSON in ``json_out_config``, if set.
+* the trained agent of each stage (``chkpt_file``);
+* one CSV per stage with the scores, ``<summary_csv_prefix>_<stage>.csv``;
+* TensorBoard logs in ``tb_logdir``, if set; and
+* the run settings in ``json_out_config``, if set.
 
-Validation and sampling
-------------------------
+To get the final population, sample from the trained agent with
+``configs/sampling.toml`` (see :doc:`sampling`).
 
-Track validity, diversity, component scores, and the measured batch
-descriptors throughout training. Sample a final fixed population from the
-saved RL agent using ``configs/sampling.toml``.
-
-
-Continue with :doc:`md_ready_assembly` after choosing the library that will be
-converted.
+Next: :doc:`md_ready_assembly`.
