@@ -9,7 +9,7 @@ reinforcement learning. The REINVENT core is documented upstream.
 Command-line tools
 ------------------
 
-Each command is a thin wrapper around a Python function documented below.
+Each command calls one of the Python functions documented below.
 
 ==================== ================================================
 Command              Python function

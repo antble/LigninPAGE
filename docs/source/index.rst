@@ -1,10 +1,10 @@
 LigninPAGE documentation
 ========================
 
-LigninPAGE (Lignin Population-Aware Generative Ensembles) combines lignin-focused molecular generation with a
-template-based route from SMILES to minimized and packed CHARMM PSF/PDB
-systems. The documentation follows the workflow from model adaptation through
-MD-ready library assembly.
+LigninPAGE (Lignin Population-Aware Generative Ensembles) generates lignin
+SMILES and converts them into minimized and packed CHARMM PSF/PDB systems.
+The pages below follow the workflow from transfer learning to MD-ready
+assembly.
 
 .. toctree::
    :maxdepth: 2

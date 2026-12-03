@@ -27,8 +27,7 @@ per-molecule construction and minimization, a record of successful and failed
 conversions, and packing and solvation of the minimized molecules into one
 simulation box.
 
-The workflow has two deliberately separated stages: (a) generation and (b)
-MD-ready assembly.
+The workflow has two stages: (a) generation and (b) MD-ready assembly.
 
 .. code-block:: text
 
@@ -46,17 +45,16 @@ MD-ready assembly.
                                       v
    topology + coordinates --> vacuum minimization --> packing --> solvation
 
-In stage (a), transfer learning, sampling, and reinforcement learning operate
-on molecular graphs represented as SMILES. Stage (b), the three-dimensional
-conversion, is performed only after a population has been selected. This boundary matters because failed
-conversions or selective filtering can change the S/G/H and linkage
-distribution of an RL-generated population.
+Stage (a) works only with SMILES. Stage (b) builds 3D structures from a
+selected population. Molecules that fail conversion are left out, which can
+change the S/G/H and linkage distribution of the population, so compare the
+converted set with the generated one.
 
-Names used by the project
--------------------------
+Package and commands
+--------------------
 
-LigninPAGE is the project name. The Python package is ``ligninpage``
-(``import ligninpage``), and every command starts with ``lignin-``:
+The Python package is ``ligninpage`` (``import ligninpage``), and every
+command starts with ``lignin-``:
 
 \(a) ``lignin-generate``
    Runs transfer learning, sampling, or reinforcement learning from a TOML

@@ -75,7 +75,7 @@ Building molecules in parallel
 minimizes fastest on one core, so spread a batch over the machine with
 ``--workers`` equal to the number of available cores and ``--cores 1``. Each
 molecule runs in its own folder, and almost all of its time is spent in the
-VMD and NAMD subprocesses, so the workers run truly in parallel. Results are
+VMD and NAMD subprocesses, so the workers run in parallel. Results are
 written to ``conversion_results.csv`` in input order whatever order the
 molecules finish in.
 
@@ -257,7 +257,7 @@ Run it with:
    $ "$VMD_EXECUTABLE" -dispdev text \
        -e /absolute/path/to/structures_packed/solvate.tcl
 
-VMD writes all requested artifacts into the packed directory:
+VMD writes these files into the packed directory:
 
 .. code-block:: text
 

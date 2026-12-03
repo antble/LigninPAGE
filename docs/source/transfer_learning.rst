@@ -37,7 +37,7 @@ comparing training runs.
 Configuration
 -------------
 
-The principal settings in ``configs/transfer_learning.toml`` are:
+The main settings in ``configs/transfer_learning.toml`` are:
 
 .. list-table::
    :header-rows: 1
@@ -90,7 +90,7 @@ The principal settings in ``configs/transfer_learning.toml`` are:
      - Held-out SMILES dataset used for validation.
    * - ``output_model_file``
      - ``lignin_generator.model``
-     - Output file containing the trained lignin model.ptional held-out SMILES file.
+     - Output file containing the trained lignin model.
 
 Run transfer learning
 ---------------------
@@ -123,7 +123,7 @@ or final checkpoints and compare at least:
 * valid and unique SMILES fractions;
 * overlap with the training set;
 * sequence-length and molecular-mass distributions; and
-* S/G/H and linkage distributions; 
+* S/G/H and linkage distributions.
 
 .. _creating-new-vocabulary:
 
