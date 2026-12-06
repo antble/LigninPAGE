@@ -20,6 +20,9 @@ if TYPE_CHECKING:
 
 M = TypeVar("M", bound="Model")
 
+# How many sampling steps between checks for "all sequences finished"
+SAMPLE_STOP_CHECK_EVERY = 32
+
 
 class Model:
     """
@@ -193,17 +196,25 @@ class Model:
         )
         hidden_state = None
         nlls = torch.zeros(batch_size, device=self.device)
+        stop_token = self.vocabulary[mv.STOP_TOKEN]
+        finished = torch.zeros(batch_size, dtype=torch.bool, device=self.device)
 
-        for _ in range(self.max_sequence_length - 1):
+        for step in range(self.max_sequence_length - 1):
             logits, hidden_state = self.network(input_vector.unsqueeze(1), hidden_state)
             logits = logits.squeeze(1)  # 2D
             log_probs = logits.log_softmax(dim=1)  # 2D
             probabilities = logits.softmax(dim=1)  # 2D
             input_vector = torch.multinomial(probabilities, num_samples=1).view(-1)  # 1D
+            # Sequences that already emitted the stop token stay padded with it
+            # and add nothing more to their NLL.
+            input_vector = input_vector.masked_fill(finished, stop_token)
             sequences.append(input_vector.view(-1, 1))
-            nlls += self._nll_loss(log_probs, input_vector)
+            nlls += self._nll_loss(log_probs, input_vector) * ~finished
+            finished |= input_vector == stop_token
 
-            if input_vector.sum() == 0:
+            # Stop as soon as every sequence has ended. Checking needs a
+            # GPU->CPU sync, so only do it every few tokens.
+            if step % SAMPLE_STOP_CHECK_EVERY == 0 and bool(finished.all()):
                 break
 
         concat_sequences = torch.cat(sequences, dim=1)
