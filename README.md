@@ -4,12 +4,14 @@
 
 Generate lignin populations that match experimental statistics, then turn them into MD-ready molecular systems.
 
+**Documentation:** [antble.github.io/LigninPAGE](https://antble.github.io/LigninPAGE/): installation, training the generative prior, sampling, population-aware RL and MD-ready assembly.
+
 ```text
 (a) Generation                          (b) MD-ready assembly
 
 lignin SMILES                           SMILES CSV
      |                                       |
-transfer learning                       lignin-to-3d (topology, coordinates,
+prior training                          lignin-to-3d (topology, coordinates,
      |                                       |        minimization)
 sampling / population-aware RL  ---->   lignin-package (one box)
      |                                       |
@@ -38,10 +40,12 @@ export NAMD_EXECUTABLE=/path/to/namd3
 Set the model and data paths in each TOML file, then run:
 
 ```bash
-lignin-generate -l tl.log configs/transfer_learning.toml        # transfer learning
+lignin-generate -l prior.log configs/train_prior.toml           # train the generative prior from scratch
 lignin-generate -l rl.log configs/biomass-toml/RL_poplar.toml   # population-aware RL
 lignin-generate -l sampling.log configs/sampling.toml           # sample a population
 ```
+
+The generative prior is trained from scratch: training starts from an untrained model that holds only the dataset's vocabulary. `train_prior.toml` uses `run_type = "transfer_learning"` because that is the name of REINVENT4's training mode; no pre-trained model is fine-tuned. The trained prior used in the paper is `configs/prior/lignin_generator.model`.
 
 RL configurations for several feedstocks are in [configs/biomass-toml](configs/biomass-toml/); copy the closest one and set the targets for your lignin.
 
