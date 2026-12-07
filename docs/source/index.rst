@@ -10,7 +10,7 @@ molecular dynamics.
    :numbered:
 
    introduction
-   transfer_learning
+   training_the_prior
    sampling
    reinforcement_learning
    md_ready_assembly

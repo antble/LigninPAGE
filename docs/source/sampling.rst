@@ -1,20 +1,20 @@
 Lignin sampling
 ===============
 
-Sampling draws lignin SMILES from a trained model: the transfer-learning
-model or a reinforcement-learning agent. The example configuration is
+Sampling draws lignin SMILES from a trained model: the generative prior or a
+reinforcement-learning agent. The example configuration is
 ``configs/sampling.toml``.
 
 Choose the model
 ----------------
 
-Set ``model_file`` to the model you want to sample from. After transfer
-learning:
+Set ``model_file`` to the model you want to sample from. After training the
+prior (:doc:`training_the_prior`):
 
 .. code-block:: toml
 
    [parameters]
-   model_file = "TL_lignin_generator.model"
+   model_file = "lignin_generator.model"
 
 After reinforcement learning, use the agent checkpoint (``chkpt_file``):
 

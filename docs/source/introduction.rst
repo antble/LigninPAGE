@@ -32,7 +32,7 @@ The workflow has two stages: (a) generation and (b) MD-ready assembly.
    lignin SMILES dataset
           |
           v
-   transfer learning --> sampling --> reinforcement learning
+   prior training --> sampling --> reinforcement learning
                                       |
                                       v
                                   SMILES CSV
@@ -48,7 +48,7 @@ The Python package is ``ligninpage`` (``import ligninpage``), and every
 command starts with ``lignin-``:
 
 \(a) ``lignin-generate``
-   Runs transfer learning, sampling, or reinforcement learning from a TOML
+   Trains the generative prior, samples, or runs reinforcement learning from a TOML
    file.
 
 \(b) ``lignin-to-3d``, ``lignin-minimize``, ``lignin-package``, ``lignin-pack-fast``, ``lignin-solvate``
@@ -92,7 +92,7 @@ Set the model and data paths in each TOML file, then generate lignins:
 
 .. code-block:: console
 
-   $ lignin-generate -l tl.log configs/transfer_learning.toml
+   $ lignin-generate -l prior.log configs/train_prior.toml
    $ lignin-generate -l sampling.log configs/sampling.toml
    $ lignin-generate -l rl.log path/to/rl_config.toml
 

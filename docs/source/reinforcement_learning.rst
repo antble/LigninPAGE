@@ -14,13 +14,13 @@ Models
    The reference model. It stays fixed.
 
 ``agent_file``
-   The model being trained, usually the transfer-learning model.
+   The model being trained, usually the trained generative prior.
 
 .. code-block:: toml
 
    [parameters]
    prior_file = "path/to/prior.model"
-   agent_file = "path/to/TL_lignin_generator.model"
+   agent_file = "path/to/lignin_generator.model"
 
 Both models must share the same vocabulary.
 
